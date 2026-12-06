@@ -1,35 +1,45 @@
 # Adding New Models & Stats (Partner Guide)
 
-This repository is structured so multiple collaborators can train different video architectures on SoccerNet-MVFoul and push their model code and evaluation statistics for integration into **PITCHVISION AI**.
+This repository is structured so collaborators can train additional multi-view video architectures on SoccerNet-MVFoul and plug them cleanly into **PITCHVISION AI**.
+
+Currently integrated models:
+- `mvit_v2_s` (`src/models/mvit_model.py`, `outputs/mvit_v2_s/`)
+- `uniformerv2_b16` (`src/models/uniformer_model.py`, `outputs/uniformerv2_b16/`)
+- `vjepa2_base` (`src/models/vjepa_model.py`, `outputs/vjepa2_base/`)
+- `videomae_base` (`src/models/videomae_model.py`, `outputs/videomae_base/`)
 
 ---
 
 ## 1. Folder Structure for a New Model
 
-When adding a new trained model (for example, `slowfast_r50` or `videomae_b16`):
+When adding a new trained model (for example, `slowfast_r50` or `timesformer_b16`):
 
 1. **Model Definition** (`src/models/<your_model>.py`):
-   - Define a PyTorch `nn.Module` whose `forward(videos)` accepts shape `(B, V, C, T, 224, 224)` (multi-view tensor with `V` camera angles) and returns `(severity_logits, action_logits)` with:
+   - Define a PyTorch `nn.Module` whose `forward(videos)` accepts shape `(B, V, C, T, 224, 224)` (multi-view tensor with `V` camera angles) and returns `(severity_logits, action_logits)`:
      - `severity_logits`: shape `(B, 4)` matching `SEVERITY_CLASSES` (`No offence`, `Offence + No card`, `Offence + Yellow card`, `Offence + Red card`)
      - `action_logits`: shape `(B, 8)` matching `ACTION_CLASSES` (`Tackling`, `Standing tackling`, `High leg`, `Holding`, `Pushing`, `Elbowing`, `Challenge`, `Dive`)
-2. **Training Script** (`scripts/train_<your_model>.py`):
+   - If using VARS multi-view pooling, reuse `MVAggregate` from `src/models/vars_aggregate.py`.
+2. **Training Script** (`scripts/train_<your_model>.py` or `.ipynb`):
    - Keep existing scripts untouched.
 3. **Training & Evaluation Outputs** (`outputs/<model_id>/`):
-   Include these files (all lightweight, safe to push to GitHub):
-   - `outputs/<model_id>/history.csv` — columns: `epoch,train_loss,valid_loss,valid_action_acc,valid_action_bal_acc,valid_action_f1,valid_severity_acc,valid_severity_bal_acc,valid_severity_f1,valid_score`
-   - `outputs/<model_id>/test_metrics.json` — keys: `action_accuracy`, `action_balanced_accuracy`, `action_f1_macro`, `severity_accuracy`, `severity_balanced_accuracy`, `severity_f1_macro`
-   - `outputs/<model_id>/metrics/classification_report.txt` — scikit-learn classification report for Action and Severity
-   - `outputs/<model_id>/graphs/` — training curves & confusion matrix PNGs
-   - `outputs/<model_id>/checkpoints/.gitkeep` — placeholder for `best_model.pt`
+   Include these lightweight files (all safe to push to GitHub):
+   - `outputs/<model_id>/history.csv` — normalized `0..1` metrics with `epoch` plus any recorded fields (`train_loss`, `valid_loss`, `train_action_acc`, `valid_action_acc`, `valid_action_bal_acc`, `valid_action_f1`, `valid_severity_acc`, `valid_severity_bal_acc`, `valid_severity_f1`, `valid_score`).
+   - `outputs/<model_id>/test_metrics.json` — normalized `0..1` metrics (`action_accuracy`, `action_balanced_accuracy`, `severity_accuracy`, `severity_balanced_accuracy`, `combined_balanced_accuracy`, and optional `action_f1_macro`, `severity_f1_macro`).
+   - `outputs/<model_id>/metrics/classification_report.txt` *(optional)* — scikit-learn per-class classification report for Action and Severity.
+   - `outputs/<model_id>/graphs/` *(optional)* — confusion matrix or training curve PNGs.
+   - `outputs/<model_id>/checkpoints/.gitkeep` — placeholder for `best_model.pt` / `best_model.pth.tar`.
+4. **Backend Registration**:
+   - Register the new model in `MODEL_SPECS` inside `backend/model_service.py` (with its `frames`, `mean`, `std`, `resize_mode`, and loader) and `MODEL_CATALOG` inside `backend/metrics_service.py`. The frontend reads both dynamically.
 
 ---
 
-## 2. Sharing Model Checkpoints (`.pt` Files)
+## 2. Sharing Model Checkpoints (`.pt` / `.pth.tar` Files)
 
-GitHub rejects files larger than **100 MB**. All `*.pt` / `*.pth` / `*.pyth` files are excluded in `.gitignore`.
+GitHub rejects files larger than **100 MB** in regular Git commits. All `*.pt`, `*.pth`, `*.pth.tar`, `*.tar`, and `*.pyth` files are excluded in `.gitignore`.
 
-- **Do not** force-add `.pt` files into Git commits.
-- Share `outputs/<model_id>/checkpoints/best_model.pt` via Google Drive, Hugging Face Hub, or OneDrive and place the downloaded checkpoint into `outputs/<model_id>/checkpoints/best_model.pt` locally.
+- **Do not** force-add checkpoint files into Git commits.
+- Upload `best_model.pt` / `best_model.pth.tar` to **GitHub Releases** (supports up to **2 GB per file** for free; rename files like `videomae_base_best_model.pth.tar`) or Hugging Face / Google Drive.
+- Locally, place the downloaded weights inside `outputs/<model_id>/checkpoints/`.
 
 ---
 
@@ -39,10 +49,10 @@ GitHub rejects files larger than **100 MB**. All `*.pt` / `*.pth` / `*.pyth` fil
 # 1. Pull latest changes
 git pull origin main
 
-# 2. Add your new model files and outputs/<model_id>/ stats
-git add src/models/ scripts/ outputs/<model_id>/
+# 2. Add your model code, backend registry edits, and outputs/<model_id>/ stats
+git add src/models/ scripts/ backend/ outputs/<model_id>/
 
-# 3. Verify no large .pt files are staged
+# 3. Verify no large checkpoint binaries are staged
 git status
 
 # 4. Commit and push

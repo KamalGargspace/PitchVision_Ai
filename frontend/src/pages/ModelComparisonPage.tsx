@@ -20,6 +20,8 @@ interface ModelComparisonPageProps {
   loading: boolean;
 }
 
+const MODEL_COLORS = ['#10B981', '#38BDF8', '#F59E0B', '#A78BFA'];
+
 const SimpleTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload?.length) return null;
   return (
@@ -44,58 +46,46 @@ const SimpleTooltip = ({ active, payload, label }: any) => {
 export const ModelComparisonPage: React.FC<ModelComparisonPageProps> = ({ metrics, loading }) => {
   const [cmTab, setCmTab] = useState<'action' | 'severity'>('action');
 
-  const mvit = metrics?.models.mvit_v2_s;
-  const unif = metrics?.models.uniformerv2_b16;
-  const summary = metrics?.comparison_summary;
+  const modelList = useMemo(() => {
+    if (!metrics) return [];
+    return metrics.model_order.map((id) => metrics.models[id]).filter(Boolean);
+  }, [metrics]);
 
   const groupedBarData = useMemo(() => {
-    if (!mvit || !unif) return [];
-    return [
-      {
-        name: 'Action Acc',
-        'MViT-v2-S': mvit.test_metrics.action_accuracy,
-        'UniFormerV2-B16': unif.test_metrics.action_accuracy,
-      },
-      {
-        name: 'Action Bal Acc',
-        'MViT-v2-S': mvit.test_metrics.action_balanced_accuracy,
-        'UniFormerV2-B16': unif.test_metrics.action_balanced_accuracy,
-      },
-      {
-        name: 'Action F1',
-        'MViT-v2-S': mvit.test_metrics.action_f1_macro,
-        'UniFormerV2-B16': unif.test_metrics.action_f1_macro,
-      },
-      {
-        name: 'Severity Acc',
-        'MViT-v2-S': mvit.test_metrics.severity_accuracy,
-        'UniFormerV2-B16': unif.test_metrics.severity_accuracy,
-      },
-      {
-        name: 'Severity F1',
-        'MViT-v2-S': mvit.test_metrics.severity_f1_macro,
-        'UniFormerV2-B16': unif.test_metrics.severity_f1_macro,
-      },
-      {
-        name: 'Combined Bal',
-        'MViT-v2-S': mvit.combined_balanced_accuracy ?? 0,
-        'UniFormerV2-B16': unif.combined_balanced_accuracy ?? 0,
-      },
+    if (!modelList.length) return [];
+    const specs = [
+      { name: 'Action Acc', get: (m: any) => m.test_metrics.action_accuracy },
+      { name: 'Action Bal', get: (m: any) => m.test_metrics.action_balanced_accuracy },
+      { name: 'Severity Acc', get: (m: any) => m.test_metrics.severity_accuracy },
+      { name: 'Severity Bal', get: (m: any) => m.test_metrics.severity_balanced_accuracy },
+      { name: 'Combined Bal', get: (m: any) => m.combined_balanced_accuracy },
     ];
-  }, [mvit, unif]);
+    return specs.map((spec) => {
+      const row: Record<string, any> = { name: spec.name };
+      modelList.forEach((m) => {
+        const v = spec.get(m);
+        if (v !== null && v !== undefined) row[m.name] = v;
+      });
+      return row;
+    });
+  }, [modelList]);
 
   const epochSeries = useMemo(() => {
-    if (!mvit || !unif) return [];
-    return mvit.history.map((row, idx) => ({
-      epoch: `E${row.epoch}`,
-      'MViT Val Loss': row.valid_loss,
-      'UniFormerV2 Val Loss': unif.history[idx]?.valid_loss,
-      'MViT Action Acc': row.valid_action_acc,
-      'UniFormerV2 Action Acc': unif.history[idx]?.valid_action_acc,
-    }));
-  }, [mvit, unif]);
+    if (!modelList.length) return [];
+    const maxLen = Math.max(...modelList.map((m) => m.history.length));
+    return Array.from({ length: maxLen }, (_, idx) => {
+      const row: Record<string, any> = { epoch: `E${idx + 1}` };
+      modelList.forEach((m) => {
+        const h = m.history[idx];
+        if (h?.valid_action_acc !== undefined) row[m.name] = h.valid_action_acc;
+      });
+      return row;
+    });
+  }, [modelList]);
 
-  if (loading || !metrics || !mvit || !unif || !summary) {
+  const summary = metrics?.comparison_summary;
+
+  if (loading || !metrics || !modelList.length || !summary) {
     return (
       <div className="space-y-6">
         <Skeleton className="h-36" />
@@ -116,9 +106,12 @@ export const ModelComparisonPage: React.FC<ModelComparisonPageProps> = ({ metric
             <Trophy className="h-5 w-5 text-emerald-400" />
             <h2 className="text-lg font-semibold text-white">Which Model Performs Better?</h2>
           </div>
-          <Badge variant="green">
-            {summary.overall_winner_name} ({Math.max(summary.mvit_wins, summary.uniformer_wins)}/{summary.total_compared} metrics)
-          </Badge>
+          {summary.overall_winner && (
+            <Badge variant="green">
+              Overall Leader: {summary.overall_winner_name} (
+              {summary.win_counts[summary.overall_winner] ?? 0}/{summary.total_compared} metrics)
+            </Badge>
+          )}
         </div>
 
         <ul className="mt-4 space-y-2">
@@ -134,55 +127,64 @@ export const ModelComparisonPage: React.FC<ModelComparisonPageProps> = ({ metric
       {/* Charts */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card className="p-5">
-          <h3 className="text-sm font-semibold text-white">Test Metrics Comparison</h3>
-          <p className="mb-4 text-xs text-slate-400">Accuracy, Balanced Accuracy, and F1-Score</p>
+          <h3 className="text-sm font-semibold text-white">Test Metrics Comparison (All {modelList.length} Models)</h3>
+          <p className="mb-4 text-xs text-slate-400">Accuracy &amp; Balanced Accuracy across 251 test clips</p>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={groupedBarData} margin={{ top: 5, right: 10, left: -15, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
                 <XAxis dataKey="name" tick={{ fill: '#94a3b8', fontSize: 10 }} axisLine={false} tickLine={false} />
                 <YAxis
-                  domain={[0, 0.7]}
+                  domain={[0, 0.75]}
                   tickFormatter={(v) => `${Math.round(v * 100)}%`}
                   tick={{ fill: '#94a3b8', fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip content={<SimpleTooltip />} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="MViT-v2-S" fill="#10B981" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="UniFormerV2-B16" fill="#38BDF8" radius={[4, 4, 0, 0]} />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+                {modelList.map((m, idx) => (
+                  <Bar key={m.id} dataKey={m.name} fill={MODEL_COLORS[idx % MODEL_COLORS.length]} radius={[3, 3, 0, 0]} />
+                ))}
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
 
         <Card className="p-5">
-          <h3 className="text-sm font-semibold text-white">Validation Accuracy Over Epochs</h3>
-          <p className="mb-4 text-xs text-slate-400">Action classification progress across 15 epochs</p>
+          <h3 className="text-sm font-semibold text-white">Validation Action Accuracy Over Epochs</h3>
+          <p className="mb-4 text-xs text-slate-400">15-epoch progress across all architectures</p>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={epochSeries} margin={{ top: 5, right: 10, left: -15, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
                 <XAxis dataKey="epoch" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
                 <YAxis
-                  domain={[0.35, 0.6]}
+                  domain={[0.15, 0.7]}
                   tickFormatter={(v) => `${Math.round(v * 100)}%`}
                   tick={{ fill: '#94a3b8', fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <Tooltip content={<SimpleTooltip />} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Line type="monotone" dataKey="MViT Action Acc" stroke="#10B981" strokeWidth={2} />
-                <Line type="monotone" dataKey="UniFormerV2 Action Acc" stroke="#38BDF8" strokeWidth={2} />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+                {modelList.map((m, idx) => (
+                  <Line
+                    key={m.id}
+                    type="monotone"
+                    dataKey={m.name}
+                    stroke={MODEL_COLORS[idx % MODEL_COLORS.length]}
+                    strokeWidth={2}
+                    dot={false}
+                  />
+                ))}
               </LineChart>
             </ResponsiveContainer>
           </div>
         </Card>
       </div>
 
-      {/* Clean Comparison Table */}
+      {/* 4-Model Metric Comparison Table */}
       <Card className="overflow-hidden p-5">
         <h3 className="mb-4 text-sm font-semibold text-white">Metric Comparison Table</h3>
         <div className="overflow-x-auto">
@@ -190,42 +192,39 @@ export const ModelComparisonPage: React.FC<ModelComparisonPageProps> = ({ metric
             <thead>
               <tr className="border-b border-white/10 text-xs text-slate-400">
                 <th className="py-2.5 pr-4 font-medium">Metric</th>
-                <th className="py-2.5 px-4 font-medium">MViT-v2-S</th>
-                <th className="py-2.5 px-4 font-medium">UniFormerV2-B16</th>
-                <th className="py-2.5 pl-4 font-medium">Better Model</th>
+                {modelList.map((m) => (
+                  <th key={m.id} className="py-2.5 px-3 font-medium">
+                    {m.name}
+                  </th>
+                ))}
+                <th className="py-2.5 pl-3 font-medium">Best Model</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/5">
+            <tbody className="divide-y divide-white/5 text-xs sm:text-sm">
               {summary.metric_breakdown.map((row) => {
                 const isLoss = row.key.includes('loss');
-                const fmt = (v: number) => (isLoss ? v.toFixed(4) : `${(v * 100).toFixed(2)}%`);
+                const fmt = (v: number | null | undefined) =>
+                  v === null || v === undefined ? '—' : isLoss ? v.toFixed(4) : `${(v * 100).toFixed(2)}%`;
                 return (
                   <tr key={row.key}>
                     <td className="py-2.5 pr-4 text-slate-200">{row.label}</td>
-                    <td
-                      className={cn(
-                        'py-2.5 px-4 font-mono tabular-nums',
-                        row.winner === 'mvit_v2_s' ? 'font-semibold text-emerald-400' : 'text-slate-300'
-                      )}
-                    >
-                      {fmt(row.mvit_v2_s)}
-                    </td>
-                    <td
-                      className={cn(
-                        'py-2.5 px-4 font-mono tabular-nums',
-                        row.winner === 'uniformerv2_b16' ? 'font-semibold text-sky-400' : 'text-slate-300'
-                      )}
-                    >
-                      {fmt(row.uniformerv2_b16)}
-                    </td>
-                    <td className="py-2.5 pl-4">
-                      {row.winner === 'mvit_v2_s' ? (
-                        <Badge variant="green">MViT-v2-S</Badge>
-                      ) : row.winner === 'uniformerv2_b16' ? (
-                        <Badge variant="blue">UniFormerV2-B16</Badge>
-                      ) : (
-                        <Badge variant="muted">Tie</Badge>
-                      )}
+                    {modelList.map((m) => {
+                      const val = row.values[m.id];
+                      const isWinner = row.winner === m.id;
+                      return (
+                        <td
+                          key={m.id}
+                          className={cn(
+                            'py-2.5 px-3 font-mono tabular-nums',
+                            isWinner ? 'font-semibold text-emerald-400' : 'text-slate-300'
+                          )}
+                        >
+                          {fmt(val)}
+                        </td>
+                      );
+                    })}
+                    <td className="py-2.5 pl-3">
+                      <Badge variant="green">{row.winner_name}</Badge>
                     </td>
                   </tr>
                 );
@@ -235,64 +234,66 @@ export const ModelComparisonPage: React.FC<ModelComparisonPageProps> = ({ metric
         </div>
       </Card>
 
-      {/* Confusion Matrices */}
-      <Card className="p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-white">Confusion Matrices (Test Split)</h3>
-            <p className="text-xs text-slate-400">Normalized per-class predictions</p>
+      {/* Confusion Matrices (when available) */}
+      {(metrics.comparison_graphs.cm_mvit_action || metrics.comparison_graphs.cm_uniformer_action) && (
+        <Card className="p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-white">Confusion Matrices (Test Split)</h3>
+              <p className="text-xs text-slate-400">Available normalized per-class confusion matrices</p>
+            </div>
+            <div className="flex gap-1 rounded-lg bg-[#0B0F14] p-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setCmTab('action')}
+                className={cn(
+                  'rounded-md px-3 py-1.5 font-medium',
+                  cmTab === 'action' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                )}
+              >
+                Action (8)
+              </button>
+              <button
+                type="button"
+                onClick={() => setCmTab('severity')}
+                className={cn(
+                  'rounded-md px-3 py-1.5 font-medium',
+                  cmTab === 'severity' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                )}
+              >
+                Severity (4)
+              </button>
+            </div>
           </div>
-          <div className="flex gap-1 rounded-lg bg-[#0B0F14] p-1 text-xs">
-            <button
-              type="button"
-              onClick={() => setCmTab('action')}
-              className={cn(
-                'rounded-md px-3 py-1.5 font-medium',
-                cmTab === 'action' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
-              )}
-            >
-              Action (8)
-            </button>
-            <button
-              type="button"
-              onClick={() => setCmTab('severity')}
-              className={cn(
-                'rounded-md px-3 py-1.5 font-medium',
-                cmTab === 'severity' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
-              )}
-            >
-              Severity (4)
-            </button>
-          </div>
-        </div>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div>
-            <div className="mb-2 text-xs font-medium text-emerald-400">MViT-v2-S</div>
-            <img
-              src={
-                cmTab === 'action'
-                  ? metrics.comparison_graphs.cm_mvit_action ?? ''
-                  : metrics.comparison_graphs.cm_mvit_severity ?? ''
-              }
-              alt={`MViT-v2-S ${cmTab} confusion matrix`}
-              className="w-full rounded-lg bg-white object-contain"
-            />
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div>
+              <div className="mb-2 text-xs font-medium text-emerald-400">MViT-v2-S</div>
+              <img
+                src={
+                  cmTab === 'action'
+                    ? metrics.comparison_graphs.cm_mvit_action ?? ''
+                    : metrics.comparison_graphs.cm_mvit_severity ?? ''
+                }
+                alt={`MViT-v2-S ${cmTab} confusion matrix`}
+                className="w-full rounded-lg bg-white object-contain"
+              />
+            </div>
+            <div>
+              <div className="mb-2 text-xs font-medium text-sky-400">UniFormerV2-B16</div>
+              <img
+                src={
+                  cmTab === 'action'
+                    ? metrics.comparison_graphs.cm_uniformer_action ?? ''
+                    : metrics.comparison_graphs.cm_uniformer_severity ?? ''
+                }
+                alt={`UniFormerV2-B16 ${cmTab} confusion matrix`}
+                className="w-full rounded-lg bg-white object-contain"
+              />
+            </div>
           </div>
-          <div>
-            <div className="mb-2 text-xs font-medium text-sky-400">UniFormerV2-B16</div>
-            <img
-              src={
-                cmTab === 'action'
-                  ? metrics.comparison_graphs.cm_uniformer_action ?? ''
-                  : metrics.comparison_graphs.cm_uniformer_severity ?? ''
-              }
-              alt={`UniFormerV2-B16 ${cmTab} confusion matrix`}
-              className="w-full rounded-lg bg-white object-contain"
-            />
-          </div>
-        </div>
-      </Card>
+        </Card>
+      )}
     </div>
   );
 };

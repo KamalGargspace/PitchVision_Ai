@@ -233,17 +233,26 @@ async def compare_models_on_video(
     videos: Optional[List[UploadFile]] = File(None),
     video: Optional[UploadFile] = File(None),
     secondary_video: Optional[UploadFile] = File(None),
+    models: Optional[str] = Form(None),
 ) -> Dict[str, Any]:
     uploads = _collect_uploads(videos, video, secondary_video)
     filenames = [u.filename or f"angle_{i+1}.mp4" for i, u in enumerate(uploads)]
     temp_paths: List[str] = []
 
+    if models:
+        selected_models = [m.strip() for m in models.split(",") if m.strip() in MODEL_SPECS]
+        if len(selected_models) < 2:
+            raise HTTPException(status_code=400, detail="Select at least 2 valid models to compare.")
+    else:
+        selected_models = list(MODEL_SPECS.keys())
+
     try:
         for upload in uploads:
             temp_paths.append(await _save_temp_video(upload))
 
-        mvit_res = await run_in_threadpool(inference_service.predict_single, "mvit_v2_s", temp_paths)
-        unif_res = await run_in_threadpool(inference_service.predict_single, "uniformerv2_b16", temp_paths)
+        results: Dict[str, Any] = {}
+        for mid in selected_models:
+            results[mid] = await run_in_threadpool(inference_service.predict_single, mid, temp_paths)
     except HTTPException:
         raise
     except ValueError as exc:
@@ -253,28 +262,33 @@ async def compare_models_on_video(
     finally:
         _cleanup_paths(temp_paths)
 
-    action_agreement = mvit_res["action"]["predicted_class"] == unif_res["action"]["predicted_class"]
-    severity_agreement = mvit_res["severity"]["predicted_class"] == unif_res["severity"]["predicted_class"]
+    action_preds = [r["action"]["predicted_class"] for r in results.values()]
+    severity_preds = [r["severity"]["predicted_class"] for r in results.values()]
+    action_agreement = len(set(action_preds)) == 1
+    severity_agreement = len(set(severity_preds)) == 1
+
+    # Majority / highest-confidence consensus
+    best_action_res = max(results.values(), key=lambda r: r["action"]["confidence"])
+    best_severity_res = max(results.values(), key=lambda r: r["severity"]["confidence"])
+    faster_model = min(results.keys(), key=lambda mid: results[mid]["inference_time_ms"])
+
+    if action_agreement:
+        agree_summary = f"Across {len(filenames)} angle(s), all {len(selected_models)} models agree on '{action_preds[0]}'."
+    else:
+        parts = [f"{r['model_name']}: {r['action']['predicted_class']} ({r['action']['confidence']*100:.0f}%)" for r in results.values()]
+        agree_summary = f"Across {len(filenames)} angle(s), models split: " + " | ".join(parts)
 
     comparison_payload = {
-        "mvit_v2_s": mvit_res,
-        "uniformerv2_b16": unif_res,
+        "results": results,
         "agreement": {
             "action_match": action_agreement,
             "severity_match": severity_agreement,
-            "faster_model": (
-                "mvit_v2_s"
-                if mvit_res["inference_time_ms"] <= unif_res["inference_time_ms"]
-                else "uniformerv2_b16"
-            ),
-            "summary": (
-                f"Across {len(filenames)} angle(s), both models agree on action ('{mvit_res['action']['predicted_class']}')"
-                if action_agreement
-                else f"Across {len(filenames)} angle(s), models diverge: MViT-v2-S predicts '{mvit_res['action']['predicted_class']}' ({mvit_res['action']['confidence']*100:.1f}%) while UniFormerV2-B16 predicts '{unif_res['action']['predicted_class']}' ({unif_res['action']['confidence']*100:.1f}%)."
-            ),
+            "faster_model": faster_model,
+            "summary": agree_summary,
         },
     }
 
+    total_ms = round(sum(r["inference_time_ms"] for r in results.values()), 1)
     history_entry = history_store.add_entry(
         {
             "filename": filenames[0],
@@ -283,14 +297,14 @@ async def compare_models_on_video(
             "views_used": len(filenames),
             "mode": "compare",
             "model_selection": "compare",
-            "model_label": "MViT-v2-S vs UniFormerV2-B16",
-            "predicted_action": mvit_res["action"]["predicted_class"],
-            "action_confidence": mvit_res["action"]["confidence"],
-            "predicted_severity": mvit_res["severity"]["predicted_class"],
-            "severity_confidence": mvit_res["severity"]["confidence"],
-            "offence_status": mvit_res["severity"]["offence_status"],
-            "card_decision": mvit_res["severity"]["card_decision"],
-            "inference_time_ms": round(mvit_res["inference_time_ms"] + unif_res["inference_time_ms"], 1),
+            "model_label": f"Compare {len(selected_models)} Models",
+            "predicted_action": best_action_res["action"]["predicted_class"],
+            "action_confidence": best_action_res["action"]["confidence"],
+            "predicted_severity": best_severity_res["severity"]["predicted_class"],
+            "severity_confidence": best_severity_res["severity"]["confidence"],
+            "offence_status": best_severity_res["severity"]["offence_status"],
+            "card_decision": best_severity_res["severity"]["card_decision"],
+            "inference_time_ms": total_ms,
             "status": "completed",
             "result": comparison_payload,
         }

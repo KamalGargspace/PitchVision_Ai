@@ -1,0 +1,152 @@
+[
+  {
+    "epoch": 1,
+    "train_loss": 3.2010185576657273,
+    "valid_loss": 2.8261657904984423,
+    "accuracy_offence_severity": 56.69781931464174,
+    "accuracy_action": 19.314641744548286,
+    "balanced_accuracy_offence_severity": 25.0,
+    "balanced_accuracy_action": 12.5,
+    "leaderboard_value": 18.75
+  },
+  {
+    "epoch": 2,
+    "train_loss": 3.0946024831588437,
+    "valid_loss": 2.852158781152648,
+    "accuracy_offence_severity": 32.398753894081,
+    "accuracy_action": 20.5607476635514,
+    "balanced_accuracy_offence_severity": 25.0,
+    "balanced_accuracy_action": 12.771871945259042,
+    "leaderboard_value": 18.885935972629518
+  },
+  {
+    "epoch": 3,
+    "train_loss": 3.0539803923384388,
+    "valid_loss": 2.7303713972323407,
+    "accuracy_offence_severity": 51.4018691588785,
+    "accuracy_action": 26.479750778816197,
+    "balanced_accuracy_offence_severity": 26.270604395604398,
+    "balanced_accuracy_action": 13.771994134897362,
+    "leaderboard_value": 20.02129926525088
+  },
+  {
+    "epoch": 4,
+    "train_loss": 3.014943173446754,
+    "valid_loss": 2.681622369267116,
+    "accuracy_offence_severity": 53.89408099688473,
+    "accuracy_action": 37.69470404984423,
+    "balanced_accuracy_offence_severity": 25.0,
+    "balanced_accuracy_action": 16.787198017036726,
+    "leaderboard_value": 20.89359900851836
+  },
+  {
+    "epoch": 5,
+    "train_loss": 2.958010793297699,
+    "valid_loss": 2.691027489406669,
+    "accuracy_offence_severity": 52.024922118380054,
+    "accuracy_action": 34.890965732087224,
+    "balanced_accuracy_offence_severity": 27.472527472527474,
+    "balanced_accuracy_action": 19.196690406367825,
+    "leaderboard_value": 23.334608939447648
+  },
+  {
+    "epoch": 6,
+    "train_loss": 2.8446218262154668,
+    "valid_loss": 2.547956141355996,
+    "accuracy_offence_severity": 55.45171339563863,
+    "accuracy_action": 40.18691588785047,
+    "balanced_accuracy_offence_severity": 29.112293956043956,
+    "balanced_accuracy_action": 22.746997626029884,
+    "leaderboard_value": 25.929645791036922
+  },
+  {
+    "epoch": 7,
+    "train_loss": 2.8094723368575214,
+    "valid_loss": 2.5025737450873,
+    "accuracy_offence_severity": 56.69781931464174,
+    "accuracy_action": 44.23676012461059,
+    "balanced_accuracy_offence_severity": 28.760302197802197,
+    "balanced_accuracy_action": 21.98331238653819,
+    "leaderboard_value": 25.371807292170196
+  },
+  {
+    "epoch": 8,
+    "train_loss": 2.7883247672200664,
+    "valid_loss": 2.3822869518278544,
+    "accuracy_offence_severity": 57.3208722741433,
+    "accuracy_action": 51.09034267912772,
+    "balanced_accuracy_offence_severity": 29.421359890109887,
+    "balanced_accuracy_action": 24.4247311827957,
+    "leaderboard_value": 26.923045536452793
+  },
+  {
+    "epoch": 9,
+    "train_loss": 2.757137281003313,
+    "valid_loss": 2.3743607499332073,
+    "accuracy_offence_severity": 58.56697819314641,
+    "accuracy_action": 50.155763239875384,
+    "balanced_accuracy_offence_severity": 28.811813186813183,
+    "balanced_accuracy_action": 23.927716101103197,
+    "leaderboard_value": 26.36976464395819
+  },
+  {
+    "epoch": 10,
+    "train_loss": 2.740287185897597,
+    "valid_loss": 2.4482819759214407,
+    "accuracy_offence_severity": 49.532710280373834,
+    "accuracy_action": 50.467289719626166,
+    "balanced_accuracy_offence_severity": 30.932348901098898,
+    "balanced_accuracy_action": 25.648024018991762,
+    "leaderboard_value": 28.29018646004533
+  },
+  {
+    "epoch": 11,
+    "train_loss": 2.7099768251322014,
+    "valid_loss": 2.4597274447527258,
+    "accuracy_offence_severity": 58.87850467289719,
+    "accuracy_action": 42.679127725856695,
+    "balanced_accuracy_offence_severity": 30.211195054945055,
+    "balanced_accuracy_action": 23.056399245915376,
+    "leaderboard_value": 26.633797150430215
+  },
+  {
+    "epoch": 12,
+    "train_loss": 2.6927084176897127,
+    "valid_loss": 2.363594694115291,
+    "accuracy_offence_severity": 58.25545171339564,
+    "accuracy_action": 51.4018691588785,
+    "balanced_accuracy_offence_severity": 30.348557692307693,
+    "balanced_accuracy_action": 25.718056137410976,
+    "leaderboard_value": 28.033306914859335
+  },
+  {
+    "epoch": 13,
+    "train_loss": 2.6838606099416182,
+    "valid_loss": 2.391602891256505,
+    "accuracy_offence_severity": 58.87850467289719,
+    "accuracy_action": 50.467289719626166,
+    "balanced_accuracy_offence_severity": 31.524725274725274,
+    "balanced_accuracy_action": 25.531647116324535,
+    "leaderboard_value": 28.528186195524906
+  },
+  {
+    "epoch": 14,
+    "train_loss": 2.664474489669339,
+    "valid_loss": 2.3860846301105534,
+    "accuracy_offence_severity": 60.12461059190031,
+    "accuracy_action": 48.598130841121495,
+    "balanced_accuracy_offence_severity": 32.82108516483516,
+    "balanced_accuracy_action": 23.282100963552576,
+    "leaderboard_value": 28.05159306419387
+  },
+  {
+    "epoch": 15,
+    "train_loss": 2.6749449383857797,
+    "valid_loss": 2.359219086411586,
+    "accuracy_offence_severity": 59.50155763239875,
+    "accuracy_action": 49.22118380062305,
+    "balanced_accuracy_offence_severity": 29.326923076923073,
+    "balanced_accuracy_action": 24.890186426476745,
+    "leaderboard_value": 27.10855475169991
+  }
+]

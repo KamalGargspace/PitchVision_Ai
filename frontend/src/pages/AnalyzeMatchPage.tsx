@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -17,14 +17,11 @@ import {
 import { runModelComparison, runPrediction } from '@/services/api';
 import type {
   ComparePredictResponse,
-  ModelId,
   ModelsRegistryResponse,
   SinglePredictResponse,
   SinglePredictionResult,
 } from '@/types/api';
 import { Badge, Button, Card, ProgressBar, cn, formatPercent } from '@/components/ui/Primitives';
-
-type SelectionMode = ModelId | 'compare';
 
 interface AngleSlot {
   file: File;
@@ -77,9 +74,7 @@ const ResultBlock: React.FC<{ result: SinglePredictionResult }> = ({ result }) =
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Badge variant={result.model_id === 'mvit_v2_s' ? 'green' : 'blue'}>
-            {result.model_name}
-          </Badge>
+          <Badge variant="green">{result.model_name}</Badge>
           <Badge variant="muted">
             Fused {result.views_used} Angle{result.views_used > 1 ? 's' : ''}
           </Badge>
@@ -90,7 +85,6 @@ const ResultBlock: React.FC<{ result: SinglePredictionResult }> = ({ result }) =
         </span>
       </div>
 
-      {/* Final Foul / Action Decision */}
       <div className="rounded-xl bg-white/5 p-4">
         <div className="flex items-center justify-between text-xs text-slate-400">
           <span>Final Foul / Action Decision</span>
@@ -102,7 +96,6 @@ const ResultBlock: React.FC<{ result: SinglePredictionResult }> = ({ result }) =
         <ProgressBar value={result.action.confidence * 100} className="mt-2.5 h-2" />
       </div>
 
-      {/* Final Referee Card & Severity Decision */}
       <div className="rounded-xl bg-white/5 p-4">
         <div className="flex items-center justify-between text-xs text-slate-400">
           <span>Final Offence &amp; Card Decision</span>
@@ -175,9 +168,21 @@ export const AnalyzeMatchPage: React.FC<AnalyzeMatchPageProps> = ({
   onAnalysisComplete,
   notify,
 }) => {
+  const availableModels = useMemo(() => {
+    if (!modelsRegistry?.models) {
+      return [
+        { id: 'mvit_v2_s', name: 'MViT-v2-S', architecture: 'Multiscale Vision Transformer', frames: 16, loaded: true },
+        { id: 'uniformerv2_b16', name: 'UniFormerV2-B16', architecture: 'UniFormerV2-B/16', frames: 8, loaded: true },
+        { id: 'vjepa2_base', name: 'V-JEPA 2.1 Base', architecture: 'V-JEPA 2.1 ViT-B/16', frames: 16, loaded: true },
+        { id: 'videomae_base', name: 'VideoMAE Base', architecture: 'VideoMAE-B/16', frames: 16, loaded: true },
+      ];
+    }
+    return Object.values(modelsRegistry.models);
+  }, [modelsRegistry]);
+
   const [angles, setAngles] = useState<(AngleSlot | null)[]>([null, null, null]);
   const [dragActive, setDragActive] = useState(false);
-  const [selection, setSelection] = useState<SelectionMode>('mvit_v2_s');
+  const [selection, setSelection] = useState<string>('videomae_base');
   const [analyzing, setAnalyzing] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -241,7 +246,6 @@ export const AnalyzeMatchPage: React.FC<AnalyzeMatchPageProps> = ({
       const next = [...prev];
       let fileIdx = 0;
 
-      // Fill empty slots first, then overwrite from slot 0 if needed
       for (let i = 0; i < 3 && fileIdx < validFiles.length; i++) {
         if (!next[i]) {
           next[i] = {
@@ -313,7 +317,7 @@ export const AnalyzeMatchPage: React.FC<AnalyzeMatchPageProps> = ({
       if (selection === 'compare') {
         const res = await runModelComparison(activeFiles, setUploadProgress);
         setCompareRes(res);
-        notify('success', 'Multi-View Comparison Complete', res.agreement.summary);
+        notify('success', 'All-Model Comparison Complete', res.agreement.summary);
       } else {
         const res = await runPrediction(activeFiles, selection, setUploadProgress);
         setSingleRes(res);
@@ -333,9 +337,11 @@ export const AnalyzeMatchPage: React.FC<AnalyzeMatchPageProps> = ({
     }
   };
 
+  const selectedMeta = availableModels.find((m) => m.id === selection);
+
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* Left Column: Multi-Angle Upload (2-3 clips) & Model Selection */}
+      {/* Left Column: Multi-Angle Upload (2-3 clips) & 4-Model Selector */}
       <Card className="lg:col-span-7 p-5 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -469,7 +475,7 @@ export const AnalyzeMatchPage: React.FC<AnalyzeMatchPageProps> = ({
           ))}
         </div>
 
-        {/* Sync Playback Bar (when >= 2 angles loaded) */}
+        {/* Sync Playback Bar */}
         {activeFiles.length >= 2 && (
           <div className="flex items-center justify-between rounded-xl bg-white/5 px-3.5 py-2 text-xs">
             <span className="text-slate-300">
@@ -487,34 +493,46 @@ export const AnalyzeMatchPage: React.FC<AnalyzeMatchPageProps> = ({
           </div>
         )}
 
-        {/* Step 2: Model Selection */}
-        <div className="space-y-2 border-t border-white/10 pt-4">
+        {/* Step 2: Choose Model (4 models + Compare All) */}
+        <div className="space-y-2.5 border-t border-white/10 pt-4">
           <div className="text-sm font-semibold text-white">2. Choose AI Model</div>
-          <div className="grid grid-cols-3 gap-2">
-            {[
-              { id: 'mvit_v2_s' as SelectionMode, label: 'MViT-v2-S' },
-              { id: 'uniformerv2_b16' as SelectionMode, label: 'UniFormerV2' },
-              { id: 'compare' as SelectionMode, label: 'Compare Both' },
-            ].map((opt) => (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {availableModels.map((m) => (
               <button
-                key={opt.id}
+                key={m.id}
                 type="button"
-                onClick={() => setSelection(opt.id)}
+                onClick={() => setSelection(m.id)}
                 className={cn(
-                  'rounded-lg border px-3 py-2.5 text-xs font-medium transition-colors',
-                  selection === opt.id
+                  'rounded-lg border px-3 py-2.5 text-left text-xs font-medium transition-colors',
+                  selection === m.id
                     ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
                     : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                 )}
               >
-                {opt.label}
+                <div className="truncate font-semibold">{m.name}</div>
+                <div className="mt-0.5 text-[11px] text-slate-400">{m.frames} frames</div>
               </button>
             ))}
+
+            <button
+              type="button"
+              onClick={() => setSelection('compare')}
+              className={cn(
+                'rounded-lg border px-3 py-2.5 text-left text-xs font-medium transition-colors sm:col-span-2',
+                selection === 'compare'
+                  ? 'border-amber-400 bg-amber-500/15 text-amber-300'
+                  : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+              )}
+            >
+              <div className="font-semibold">Compare All {availableModels.length} Models</div>
+              <div className="mt-0.5 text-[11px] text-slate-400">
+                Run every model on the same camera angles
+              </div>
+            </button>
           </div>
-          {selection !== 'compare' && modelsRegistry && (
+          {selectedMeta && (
             <p className="text-xs text-slate-400">
-              {modelsRegistry.models[selection]?.architecture} (
-              {modelsRegistry.models[selection]?.frames} frames per angle &middot; mean+max view fusion)
+              {selectedMeta.architecture} &middot; {selectedMeta.frames} frames per angle
             </p>
           )}
         </div>
@@ -532,6 +550,8 @@ export const AnalyzeMatchPage: React.FC<AnalyzeMatchPageProps> = ({
               <span>
                 {uploadProgress < 100
                   ? `Uploading ${activeFiles.length} angle(s)...`
+                  : selection === 'compare'
+                  ? `Running all ${availableModels.length} models...`
                   : `Fusing ${activeFiles.length} angle(s) & running model...`}
               </span>
               <span>{uploadProgress}%</span>
@@ -606,15 +626,16 @@ export const AnalyzeMatchPage: React.FC<AnalyzeMatchPageProps> = ({
         {singleRes && !analyzing && <ResultBlock result={singleRes.prediction} />}
 
         {compareRes && !analyzing && (
-          <div className="space-y-5">
+          <div className="space-y-4">
             <div className="rounded-lg bg-white/5 p-3 text-xs text-slate-200">
               {compareRes.agreement.summary}
             </div>
-            <div className="rounded-xl border border-white/10 p-4">
-              <ResultBlock result={compareRes.mvit_v2_s} />
-            </div>
-            <div className="rounded-xl border border-white/10 p-4">
-              <ResultBlock result={compareRes.uniformerv2_b16} />
+            <div className="space-y-4 max-h-[680px] overflow-y-auto pr-1">
+              {Object.values(compareRes.results).map((res) => (
+                <div key={res.model_id} className="rounded-xl border border-white/10 p-4">
+                  <ResultBlock result={res} />
+                </div>
+              ))}
             </div>
           </div>
         )}

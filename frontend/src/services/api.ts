@@ -99,9 +99,13 @@ export function runPrediction(
 
 export function runModelComparison(
   videos: File[],
-  onUploadProgress?: (percent: number) => void
+  onUploadProgress?: (percent: number) => void,
+  models?: string[]
 ): Promise<ComparePredictResponse> {
   const form = new FormData();
   videos.forEach((file) => form.append('videos', file));
+  if (models?.length) {
+    form.append('models', models.join(','));
+  }
   return uploadWithProgress<ComparePredictResponse>('/api/compare', form, onUploadProgress);
 }

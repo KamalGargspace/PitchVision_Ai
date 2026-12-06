@@ -1,13 +1,12 @@
-"""Inference service for MViT-v2-S and UniFormerV2-B16 trained multi-task checkpoints."""
+"""Inference service for all trained multi-view foul recognition models."""
 
 from __future__ import annotations
 
-import os
 import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
 import av
 import numpy as np
@@ -17,14 +16,17 @@ import torch.nn.functional as F
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = PROJECT_ROOT / "src"
 EXTERNAL_UNIFORMER_DIR = PROJECT_ROOT / "external_uniformerv2"
+EXTERNAL_VJEPA_DIR = PROJECT_ROOT / "external_vjepa2"
 
-for p in (str(SRC_DIR), str(EXTERNAL_UNIFORMER_DIR)):
+for p in (str(SRC_DIR), str(EXTERNAL_UNIFORMER_DIR), str(EXTERNAL_VJEPA_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
 from data.dataset import ACTION_CLASSES, SEVERITY_CLASSES, VIDEO_EXTENSIONS  # noqa: E402
 from models.mvit_model import MViTMultiTask  # noqa: E402
 from models.uniformer_model import UniFormerV2MultiTask  # noqa: E402
+from models.videomae_model import VideoMAEMultiTask  # noqa: E402
+from models.vjepa_model import VJEPA2MultiTask  # noqa: E402
 
 
 MODEL_SPECS: Dict[str, Dict[str, Any]] = {
@@ -36,7 +38,10 @@ MODEL_SPECS: Dict[str, Dict[str, Any]] = {
         "image_size": 224,
         "views": 2,
         "checkpoint_path": PROJECT_ROOT / "outputs" / "mvit_v2_s" / "checkpoints" / "best_model.pt",
-        "normalization": "Dataset mean=[0.45, 0.45, 0.45], std=[0.225, 0.225, 0.225]",
+        "mean": [0.45, 0.45, 0.45],
+        "std": [0.225, 0.225, 0.225],
+        "resize_mode": "trilinear",
+        "normalization": "mean=[0.45, 0.45, 0.45], std=[0.225, 0.225, 0.225]",
     },
     "uniformerv2_b16": {
         "id": "uniformerv2_b16",
@@ -46,7 +51,36 @@ MODEL_SPECS: Dict[str, Dict[str, Any]] = {
         "image_size": 224,
         "views": 2,
         "checkpoint_path": PROJECT_ROOT / "outputs" / "uniformerv2_b16" / "checkpoints" / "best_model.pt",
+        "mean": [0.45, 0.45, 0.45],
+        "std": [0.225, 0.225, 0.225],
+        "resize_mode": "trilinear",
         "normalization": "Dataset -> internal CLIP mean/std re-normalization",
+    },
+    "vjepa2_base": {
+        "id": "vjepa2_base",
+        "name": "V-JEPA 2.1 Base",
+        "architecture": "V-JEPA 2.1 ViT-B/16 (VARS Attention Fusion)",
+        "frames": 16,
+        "image_size": 224,
+        "views": 2,
+        "checkpoint_path": PROJECT_ROOT / "outputs" / "vjepa2_base" / "checkpoints" / "best_model.pth.tar",
+        "mean": [0.485, 0.456, 0.406],
+        "std": [0.229, 0.224, 0.225],
+        "resize_mode": "center_crop",
+        "normalization": "ImageNet mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]",
+    },
+    "videomae_base": {
+        "id": "videomae_base",
+        "name": "VideoMAE Base",
+        "architecture": "VideoMAE-B/16 (VARS Attention Fusion)",
+        "frames": 16,
+        "image_size": 224,
+        "views": 2,
+        "checkpoint_path": PROJECT_ROOT / "outputs" / "videomae_base" / "checkpoints" / "best_model.pth.tar",
+        "mean": [0.485, 0.456, 0.406],
+        "std": [0.229, 0.224, 0.225],
+        "resize_mode": "center_crop",
+        "normalization": "ImageNet mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]",
     },
 }
 
@@ -54,8 +88,8 @@ MODEL_SPECS: Dict[str, Dict[str, Any]] = {
 def _select_device() -> torch.device:
     if torch.cuda.is_available():
         return torch.device("cuda")
-    # Apple Silicon MPS lacks several 3D pooling ops used by MViT-v2-S (max_pool3d_with_indices);
-    # CPU on arm64 runs both models reliably in ~1s.
+    # Apple Silicon MPS lacks several 3D pooling ops used by MViT-v2-S;
+    # CPU on arm64 runs all models reliably in ~1-3s.
     return torch.device("cpu")
 
 
@@ -75,8 +109,11 @@ def inspect_and_preprocess_video(
     video_path: str,
     num_frames: int,
     image_size: int = 224,
+    mean_vals: List[float] | None = None,
+    std_vals: List[float] | None = None,
+    resize_mode: str = "trilinear",
 ) -> Tuple[torch.Tensor, Dict[str, Any]]:
-    """Decode video with PyAV and apply the exact preprocessing pipeline from MultiViewFoulDataset."""
+    """Decode video with PyAV and apply model-specific resizing and normalization."""
     frames: List[np.ndarray] = []
     meta: Dict[str, Any] = {
         "duration_seconds": None,
@@ -134,18 +171,34 @@ def inspect_and_preprocess_video(
     while len(frames) < num_frames:
         frames.append(frames[-1])
 
-    video = torch.from_numpy(np.stack(frames))
-    video = video.permute(3, 0, 1, 2).float() / 255.0
+    # (T, H, W, C) -> (C, T, H, W) float in [0, 1]
+    video = torch.from_numpy(np.stack(frames)).permute(3, 0, 1, 2).float() / 255.0
 
-    video = F.interpolate(
-        video.unsqueeze(0),
-        size=(num_frames, image_size, image_size),
-        mode="trilinear",
-        align_corners=False,
-    ).squeeze(0)
+    if resize_mode == "center_crop":
+        # Match VARS preprocessing: Resize shorter side to 256 then CenterCrop(224)
+        _, t_len, h, w = video.shape
+        short_target = int(image_size * 256 / 224)
+        scale = short_target / min(h, w)
+        new_h, new_w = max(image_size, int(round(h * scale))), max(image_size, int(round(w * scale)))
+        # F.interpolate on (T, C, H, W)
+        tchw = video.permute(1, 0, 2, 3)
+        tchw = F.interpolate(tchw, size=(new_h, new_w), mode="bilinear", align_corners=False)
+        top = (new_h - image_size) // 2
+        left = (new_w - image_size) // 2
+        tchw = tchw[:, :, top : top + image_size, left : left + image_size]
+        video = tchw.permute(1, 0, 2, 3).contiguous()
+    else:
+        video = F.interpolate(
+            video.unsqueeze(0),
+            size=(num_frames, image_size, image_size),
+            mode="trilinear",
+            align_corners=False,
+        ).squeeze(0)
 
-    mean = torch.tensor([0.45, 0.45, 0.45]).view(3, 1, 1, 1)
-    std = torch.tensor([0.225, 0.225, 0.225]).view(3, 1, 1, 1)
+    m = mean_vals or [0.45, 0.45, 0.45]
+    s = std_vals or [0.225, 0.225, 0.225]
+    mean = torch.tensor(m).view(3, 1, 1, 1)
+    std = torch.tensor(s).view(3, 1, 1, 1)
     video = (video - mean) / std
 
     return video, meta
@@ -156,8 +209,7 @@ class ModelInferenceService:
         self.device = _select_device()
         self._lock = threading.Lock()
         self._infer_locks: Dict[str, threading.Lock] = {
-            "mvit_v2_s": threading.Lock(),
-            "uniformerv2_b16": threading.Lock(),
+            mid: threading.Lock() for mid in MODEL_SPECS
         }
         self._models: Dict[str, torch.nn.Module] = {}
         self._metadata: Dict[str, Dict[str, Any]] = {}
@@ -165,7 +217,11 @@ class ModelInferenceService:
 
     def load_all_models(self) -> None:
         for model_id in MODEL_SPECS:
-            self.ensure_loaded(model_id)
+            try:
+                self.ensure_loaded(model_id)
+            except Exception as exc:
+                self._load_errors[model_id] = str(exc)
+                print(f"[PITCHVISION AI] Failed loading {model_id}: {exc}")
 
     def ensure_loaded(self, model_id: str) -> torch.nn.Module:
         if model_id not in MODEL_SPECS:
@@ -186,27 +242,55 @@ class ModelInferenceService:
                 raise FileNotFoundError(err)
 
             t0 = time.perf_counter()
-            ckpt = torch.load(str(ckpt_path), map_location="cpu", weights_only=False)
-            state_dict = ckpt["model"] if "model" in ckpt else ckpt
+            ckpt_epoch = None
+            ckpt_score = None
+            ckpt_best_score = None
 
             if model_id == "mvit_v2_s":
+                ckpt = torch.load(str(ckpt_path), map_location="cpu", weights_only=False)
+                state_dict = ckpt["model"] if "model" in ckpt else ckpt
                 model = MViTMultiTask(
                     num_actions=len(ACTION_CLASSES),
                     num_severities=len(SEVERITY_CLASSES),
                     pretrained=False,
                 )
-            else:
+                model.load_state_dict(state_dict, strict=True)
+                ckpt_epoch = ckpt.get("epoch")
+                ckpt_score = ckpt.get("score")
+                ckpt_best_score = ckpt.get("best_score")
+
+            elif model_id == "uniformerv2_b16":
+                ckpt = torch.load(str(ckpt_path), map_location="cpu", weights_only=False)
+                state_dict = ckpt["model"] if "model" in ckpt else ckpt
                 model = UniFormerV2MultiTask(
                     num_actions=len(ACTION_CLASSES),
                     num_severities=len(SEVERITY_CLASSES),
                     frames=spec["frames"],
                     checkpoint_path=None,
                 )
-                # Disable activation checkpointing during eval/inference
                 if hasattr(model.backbone, "transformer") and hasattr(model.backbone.transformer, "use_checkpoint"):
                     model.backbone.transformer.use_checkpoint = False
+                model.load_state_dict(state_dict, strict=True)
+                ckpt_epoch = ckpt.get("epoch")
+                ckpt_score = ckpt.get("score")
+                ckpt_best_score = ckpt.get("best_score")
 
-            model.load_state_dict(state_dict, strict=True)
+            elif model_id == "vjepa2_base":
+                model = VJEPA2MultiTask()
+                ckpt = model.load_checkpoint(str(ckpt_path))
+                ckpt_epoch = ckpt.get("epoch") if isinstance(ckpt, dict) else None
+
+            elif model_id == "videomae_base":
+                model = VideoMAEMultiTask()
+                ckpt = model.load_checkpoint(str(ckpt_path))
+                ckpt_epoch = ckpt.get("epoch") if isinstance(ckpt, dict) else None
+                raw_score = ckpt.get("score") if isinstance(ckpt, dict) else None
+                ckpt_score = raw_score / 100.0 if isinstance(raw_score, (int, float)) and raw_score > 1 else raw_score
+                ckpt_best_score = ckpt_score
+
+            else:
+                raise KeyError(f"No loader configured for {model_id}")
+
             model.to(self.device)
             model.eval()
 
@@ -225,9 +309,9 @@ class ModelInferenceService:
                 "views": spec["views"],
                 "parameters": param_count,
                 "checkpoint_path": str(ckpt_path.relative_to(PROJECT_ROOT)),
-                "checkpoint_epoch": ckpt.get("epoch"),
-                "checkpoint_score": ckpt.get("score"),
-                "checkpoint_best_score": ckpt.get("best_score"),
+                "checkpoint_epoch": ckpt_epoch,
+                "checkpoint_score": ckpt_score,
+                "checkpoint_best_score": ckpt_best_score,
                 "load_time_ms": load_ms,
                 "normalization": spec["normalization"],
                 "action_classes": ACTION_CLASSES,
@@ -293,19 +377,20 @@ class ModelInferenceService:
         prep_start = time.perf_counter()
         view_tensors: List[torch.Tensor] = []
         view_metas: List[Dict[str, Any]] = []
-        # Support 1, 2, 3, or up to 4 camera angles; backbone pools mean+max across all V views
         selected_paths = video_paths[:4]
         for path in selected_paths:
             tensor, meta = inspect_and_preprocess_video(
                 path,
                 num_frames=spec["frames"],
                 image_size=spec["image_size"],
+                mean_vals=spec["mean"],
+                std_vals=spec["std"],
+                resize_mode=spec.get("resize_mode", "trilinear"),
             )
             view_tensors.append(tensor)
             view_metas.append(meta)
 
         actual_views = len(view_tensors)
-        # Match MultiViewFoulDataset.__getitem__: pad single-view input to views=2
         if len(view_tensors) == 1:
             view_tensors.append(view_tensors[0].clone())
 

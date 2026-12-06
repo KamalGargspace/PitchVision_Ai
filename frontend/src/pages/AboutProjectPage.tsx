@@ -9,7 +9,7 @@ interface AboutProjectPageProps {
 }
 
 const STEPS = [
-  'Football Video',
+  'Multi-Angle Videos',
   'Frame Extraction',
   'Preprocessing',
   'Deep Learning Model',
@@ -18,8 +18,7 @@ const STEPS = [
 ];
 
 export const AboutProjectPage: React.FC<AboutProjectPageProps> = ({ metrics, onNavigate }) => {
-  const mvit = metrics?.models.mvit_v2_s;
-  const unif = metrics?.models.uniformerv2_b16;
+  const modelList = metrics ? metrics.model_order.map((id) => metrics.models[id]).filter(Boolean) : [];
 
   return (
     <div className="space-y-6">
@@ -29,9 +28,9 @@ export const AboutProjectPage: React.FC<AboutProjectPageProps> = ({ metrics, onN
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-slate-300">
           PITCHVISION AI is a Video Assistant Referee (VAR) decision-support prototype trained on
-          the SoccerNet-MVFoul dataset. It connects two multi-task deep learning video models
-          (MViT-v2-S and UniFormerV2-B16) to classify both the foul action (8 classes) and offence
-          severity (4 classes) from match video clips.
+          the SoccerNet-MVFoul dataset. It connects {modelList.length || 4} multi-view deep learning
+          video architectures to classify both foul type (8 classes) and referee card severity (4
+          classes) from multi-angle match video clips.
         </p>
 
         <div className="mt-4 flex items-start gap-2.5 rounded-lg bg-amber-500/10 p-3.5 text-xs text-amber-200">
@@ -43,7 +42,7 @@ export const AboutProjectPage: React.FC<AboutProjectPageProps> = ({ metrics, onN
         </div>
       </Card>
 
-      {/* Simple Pipeline Flow */}
+      {/* Pipeline Flow + Referee Card Legend */}
       <Card className="p-6">
         <h3 className="mb-4 text-sm font-semibold text-white">System Workflow</h3>
         <div className="flex flex-wrap items-center gap-2">
@@ -57,7 +56,6 @@ export const AboutProjectPage: React.FC<AboutProjectPageProps> = ({ metrics, onN
           ))}
         </div>
 
-        {/* Visual Football Referee Decisions Legend */}
         <div className="mt-5 grid grid-cols-2 gap-3 border-t border-white/10 pt-5 sm:grid-cols-4">
           <div className="flex items-center gap-2.5 rounded-lg bg-[#0B0F14] p-2.5 text-xs">
             <span className="inline-flex h-6 w-4 items-center justify-center rounded-[3px] border border-emerald-400/50 bg-emerald-500/20 text-[9px] font-bold text-emerald-300">
@@ -82,54 +80,36 @@ export const AboutProjectPage: React.FC<AboutProjectPageProps> = ({ metrics, onN
         </div>
       </Card>
 
-      {/* Dataset & Models */}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-        <Card className="p-5">
-          <h3 className="text-sm font-semibold text-white">SoccerNet-MVFoul Dataset</h3>
-          <p className="mt-2 text-xs leading-relaxed text-slate-300">
-            Multi-view football foul clips annotated across 8 foul types (Tackling, Standing
-            tackling, High leg, Holding, Pushing, Elbowing, Challenge, Dive) and 4 severity levels
-            (No offence, Offence + No card, Yellow card, Red card). Test split:{' '}
-            {metrics?.dataset_info.test_samples ?? 251} clips.
-          </p>
-        </Card>
+      {/* Dataset + Models Grid */}
+      <Card className="p-5">
+        <h3 className="text-sm font-semibold text-white">SoccerNet-MVFoul Dataset</h3>
+        <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+          Multi-view football foul clips annotated across 8 foul types (Tackling, Standing tackling,
+          High leg, Holding, Pushing, Elbowing, Challenge, Dive) and 4 severity levels (No offence,
+          Offence + No card, Yellow card, Red card). Test evaluation covers{' '}
+          {metrics?.dataset_info.test_samples ?? 251} multi-view incidents.
+        </p>
+      </Card>
 
-        <Card className="p-5">
-          <h3 className="text-sm font-semibold text-white">MViT-v2-S</h3>
-          <p className="mt-2 text-xs leading-relaxed text-slate-300">
-            Multiscale Vision Transformer sampling 16 frames per view at 224&times;224 resolution,
-            combining view features via mean + max pooling.
-            {mvit && (
-              <>
-                {' '}
-                Test Action Accuracy: {formatPercent(mvit.test_metrics.action_accuracy, 1)}, Test
-                Severity Accuracy: {formatPercent(mvit.test_metrics.severity_accuracy, 1)}.
-              </>
-            )}
-          </p>
-        </Card>
-
-        <Card className="p-5">
-          <h3 className="text-sm font-semibold text-white">UniFormerV2-B16</h3>
-          <p className="mt-2 text-xs leading-relaxed text-slate-300">
-            CLIP-pretrained Unified Transformer V2 sampling 8 frames per view with Local MHRA and
-            Global UniFormer blocks.
-            {unif && (
-              <>
-                {' '}
-                Test Action Accuracy: {formatPercent(unif.test_metrics.action_accuracy, 1)}, Test
-                Severity Accuracy: {formatPercent(unif.test_metrics.severity_accuracy, 1)}.
-              </>
-            )}
-          </p>
-        </Card>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {modelList.map((m) => (
+          <Card key={m.id} className="p-5">
+            <h3 className="text-sm font-semibold text-white">{m.name}</h3>
+            <p className="mt-1 text-xs text-slate-400">{m.architecture}</p>
+            <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-300">
+              <span>Action Acc: {formatPercent(m.test_metrics.action_accuracy, 1)}</span>
+              <span>Severity Acc: {formatPercent(m.test_metrics.severity_accuracy, 1)}</span>
+              <span>Combined Bal: {formatPercent(m.combined_balanced_accuracy, 1)}</span>
+            </div>
+          </Card>
+        ))}
       </div>
 
       <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
         <div>
-          <h3 className="text-sm font-semibold text-white">Try Live Foul Detection</h3>
+          <h3 className="text-sm font-semibold text-white">Try Live Multi-View Foul Detection</h3>
           <p className="text-xs text-slate-400">
-            Upload any match video clip to test both models.
+            Upload 2–3 camera angle clips to run any of the {modelList.length} trained models.
           </p>
         </div>
         <Button size="sm" onClick={() => onNavigate('analyze')}>

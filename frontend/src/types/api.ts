@@ -6,7 +6,7 @@ export type PageId =
   | 'history'
   | 'about';
 
-export type ModelId = 'mvit_v2_s' | 'uniformerv2_b16';
+export type ModelId = string;
 
 export interface HealthResponse {
   status: 'ok' | 'degraded';
@@ -42,19 +42,21 @@ export interface ReportSection {
 
 export interface HistoryEpochRow {
   epoch: number;
-  train_loss: number;
-  valid_loss: number;
-  valid_action_acc: number;
-  valid_action_bal_acc: number;
-  valid_action_f1: number;
-  valid_severity_acc: number;
-  valid_severity_bal_acc: number;
-  valid_severity_f1: number;
-  valid_score: number;
+  train_loss?: number;
+  valid_loss?: number;
+  train_action_acc?: number;
+  train_severity_acc?: number;
+  valid_action_acc?: number;
+  valid_action_bal_acc?: number;
+  valid_action_f1?: number;
+  valid_severity_acc?: number;
+  valid_severity_bal_acc?: number;
+  valid_severity_f1?: number;
+  valid_score?: number;
 }
 
 export interface ModelAnalytics {
-  id: ModelId;
+  id: string;
   folder: string;
   name: string;
   architecture: string;
@@ -63,14 +65,15 @@ export interface ModelAnalytics {
   views: number;
   checkpoint_exists: boolean;
   checkpoint_size_mb: number | null;
-  last_checkpoint_size_mb: number | null;
   test_metrics: {
-    action_accuracy: number;
-    action_balanced_accuracy: number;
-    action_f1_macro: number;
-    severity_accuracy: number;
-    severity_balanced_accuracy: number;
-    severity_f1_macro: number;
+    action_accuracy?: number;
+    action_balanced_accuracy?: number;
+    action_f1_macro?: number;
+    severity_accuracy?: number;
+    severity_balanced_accuracy?: number;
+    severity_f1_macro?: number;
+    combined_balanced_accuracy?: number;
+    best_checkpoint_epoch?: number;
   };
   combined_balanced_accuracy: number | null;
   classification_summary: {
@@ -78,15 +81,9 @@ export interface ModelAnalytics {
     action_macro_precision: number | null;
     action_macro_recall: number | null;
     action_macro_f1: number | null;
-    action_weighted_precision: number | null;
-    action_weighted_recall: number | null;
-    action_weighted_f1: number | null;
     severity_macro_precision: number | null;
     severity_macro_recall: number | null;
     severity_macro_f1: number | null;
-    severity_weighted_precision: number | null;
-    severity_weighted_recall: number | null;
-    severity_weighted_f1: number | null;
   };
   classification_report: {
     action: ReportSection | null;
@@ -96,17 +93,17 @@ export interface ModelAnalytics {
   training_summary: {
     total_epochs: number;
     best_epoch: number;
-    best_valid_score: number;
-    best_valid_action_acc: number;
-    best_valid_action_bal_acc: number;
-    best_valid_severity_acc: number;
-    best_valid_severity_bal_acc: number;
-    min_valid_loss: number;
-    min_valid_loss_epoch: number;
-    initial_train_loss: number;
-    final_train_loss: number;
-    initial_valid_loss: number;
-    final_valid_loss: number;
+    best_valid_score: number | null;
+    best_valid_action_acc: number | null;
+    best_valid_action_bal_acc: number | null;
+    best_valid_severity_acc: number | null;
+    best_valid_severity_bal_acc: number | null;
+    min_valid_loss: number | null;
+    min_valid_loss_epoch: number | null;
+    initial_train_loss: number | null;
+    final_train_loss: number | null;
+    initial_valid_loss: number | null;
+    final_valid_loss: number | null;
   };
   history: HistoryEpochRow[];
   graphs: {
@@ -126,32 +123,31 @@ export interface ModelAnalytics {
 export interface ComparisonMetricRow {
   key: string;
   label: string;
-  mvit_v2_s: number;
-  uniformerv2_b16: number;
-  delta: number;
+  values: Record<string, number | null>;
   higher_is_better: boolean;
-  winner: 'mvit_v2_s' | 'uniformerv2_b16' | 'tie';
+  winner: string;
+  winner_name: string;
   source: string;
 }
 
 export interface MetricsPayload {
-  models: Record<ModelId, ModelAnalytics>;
+  model_order: string[];
+  models: Record<string, ModelAnalytics>;
   comparison_table: Array<{
+    id: string;
     Model: string;
-    Action_Acc: number;
-    Action_Bal_Acc: number;
-    Action_Macro_F1: number;
-    Severity_Acc: number;
-    Severity_Bal_Acc: number;
-    Severity_Macro_F1: number;
-    Combined_Bal_Acc: number;
+    Action_Acc: number | null;
+    Action_Bal_Acc: number | null;
+    Action_Macro_F1: number | null;
+    Severity_Acc: number | null;
+    Severity_Bal_Acc: number | null;
+    Severity_Macro_F1: number | null;
+    Combined_Bal_Acc: number | null;
   }>;
   comparison_summary: {
-    overall_winner: 'mvit_v2_s' | 'uniformerv2_b16' | 'tie';
+    overall_winner: string | null;
     overall_winner_name: string;
-    mvit_wins: number;
-    uniformer_wins: number;
-    ties: number;
+    win_counts: Record<string, number>;
     total_compared: number;
     metric_breakdown: ComparisonMetricRow[];
     insights: string[];
@@ -181,7 +177,7 @@ export interface VideoMetadata {
 }
 
 export interface SinglePredictionResult {
-  model_id: ModelId;
+  model_id: string;
   model_name: string;
   architecture: string;
   frames_sampled: number;
@@ -228,12 +224,11 @@ export interface ComparePredictResponse {
   filenames?: string[];
   views_used?: number;
   mode: 'compare';
-  mvit_v2_s: SinglePredictionResult;
-  uniformerv2_b16: SinglePredictionResult;
+  results: Record<string, SinglePredictionResult>;
   agreement: {
     action_match: boolean;
     severity_match: boolean;
-    faster_model: ModelId;
+    faster_model: string;
     summary: string;
   };
 }
@@ -246,7 +241,7 @@ export interface PredictionHistoryEntry {
   filenames?: string[];
   views_used?: number;
   mode: 'single' | 'compare';
-  model_selection: 'mvit_v2_s' | 'uniformerv2_b16' | 'compare';
+  model_selection: string;
   model_label: string;
   predicted_action: string;
   action_confidence: number;
@@ -256,20 +251,23 @@ export interface PredictionHistoryEntry {
   card_decision: string;
   inference_time_ms: number;
   status: string;
-  result: SinglePredictionResult | {
-    mvit_v2_s: SinglePredictionResult;
-    uniformerv2_b16: SinglePredictionResult;
-    agreement: ComparePredictResponse['agreement'];
-  };
+  result:
+    | SinglePredictionResult
+    | {
+        results?: Record<string, SinglePredictionResult>;
+        mvit_v2_s?: SinglePredictionResult;
+        uniformerv2_b16?: SinglePredictionResult;
+        agreement: ComparePredictResponse['agreement'];
+      };
 }
 
 export interface ModelsRegistryResponse {
   device: string;
   supported_extensions: string[];
   models: Record<
-    ModelId,
+    string,
     {
-      id: ModelId;
+      id: string;
       name: string;
       architecture: string;
       loaded: boolean;

@@ -25,6 +25,8 @@ backend/data/
 # Large model weights & pretrained binaries (exceed GitHub 100 MB limit)
 *.pt
 *.pth
+*.pth.tar
+*.tar
 *.pyth
 *.ckpt
 *.safetensors

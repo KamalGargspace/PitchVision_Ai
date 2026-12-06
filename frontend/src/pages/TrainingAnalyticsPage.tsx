@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   CartesianGrid,
   Legend,
@@ -39,10 +39,16 @@ const SimpleTooltip = ({ active, payload, label }: any) => {
 };
 
 export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ metrics, loading }) => {
+  const modelOrder = metrics?.model_order ?? [];
   const [activeModel, setActiveModel] = useState<ModelId>('mvit_v2_s');
   const [viewMode, setViewMode] = useState<'charts' | 'reports' | 'table'>('charts');
 
-  if (loading || !metrics) {
+  const model = useMemo(() => {
+    if (!metrics) return null;
+    return metrics.models[activeModel] ?? metrics.models[modelOrder[0]] ?? null;
+  }, [metrics, activeModel, modelOrder]);
+
+  if (loading || !metrics || !model) {
     return (
       <div className="space-y-6">
         <Skeleton className="h-14" />
@@ -56,51 +62,77 @@ export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ me
     );
   }
 
-  const model = metrics.models[activeModel];
   const ts = model.training_summary;
   const actionReport = model.classification_report.action;
   const severityReport = model.classification_report.severity;
+  const hasLoss = model.history.some((h) => h.train_loss !== undefined || h.valid_loss !== undefined);
+  const hasTrainAcc = model.history.some((h) => h.train_action_acc !== undefined);
+  const hasReport = Boolean(actionReport || severityReport);
 
   return (
     <div className="space-y-6">
       {/* Model Selector + View Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-1 rounded-xl border border-white/10 bg-[#121821] p-1">
-          {(['mvit_v2_s', 'uniformerv2_b16'] as ModelId[]).map((id) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setActiveModel(id)}
-              className={cn(
-                'rounded-lg px-4 py-2 text-xs sm:text-sm font-medium transition-colors',
-                activeModel === id
-                  ? 'bg-emerald-500 text-slate-950 font-semibold'
-                  : 'text-slate-400 hover:text-white'
-              )}
-            >
-              {metrics.models[id].name}
-            </button>
-          ))}
+        <div className="flex flex-wrap gap-1 rounded-xl border border-white/10 bg-[#121821] p-1">
+          {modelOrder.map((id) => {
+            const m = metrics.models[id];
+            if (!m) return null;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setActiveModel(id);
+                  if (viewMode === 'reports' && !m.classification_report.action) {
+                    setViewMode('charts');
+                  }
+                }}
+                className={cn(
+                  'rounded-lg px-3.5 py-2 text-xs sm:text-sm font-medium transition-colors',
+                  model.id === id
+                    ? 'bg-emerald-500 text-slate-950 font-semibold'
+                    : 'text-slate-400 hover:text-white'
+                )}
+              >
+                {m.name}
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex gap-1 rounded-xl border border-white/10 bg-[#121821] p-1 text-xs">
-          {[
-            { id: 'charts' as const, label: 'Charts' },
-            { id: 'reports' as const, label: 'Class Report' },
-            { id: 'table' as const, label: 'Epoch History' },
-          ].map((tab) => (
+          <button
+            type="button"
+            onClick={() => setViewMode('charts')}
+            className={cn(
+              'rounded-lg px-3 py-1.5 font-medium transition-colors',
+              viewMode === 'charts' ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'
+            )}
+          >
+            Charts
+          </button>
+          {hasReport && (
             <button
-              key={tab.id}
               type="button"
-              onClick={() => setViewMode(tab.id)}
+              onClick={() => setViewMode('reports')}
               className={cn(
                 'rounded-lg px-3 py-1.5 font-medium transition-colors',
-                viewMode === tab.id ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'
+                viewMode === 'reports' ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'
               )}
             >
-              {tab.label}
+              Class Report
             </button>
-          ))}
+          )}
+          <button
+            type="button"
+            onClick={() => setViewMode('table')}
+            className={cn(
+              'rounded-lg px-3 py-1.5 font-medium transition-colors',
+              viewMode === 'table' ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'
+            )}
+          >
+            Epoch History
+          </button>
         </div>
       </div>
 
@@ -110,7 +142,9 @@ export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ me
           <div className="text-xs text-slate-400">Total Epochs</div>
           <div className="mt-1 text-2xl font-bold text-white tabular-nums">{ts.total_epochs}</div>
           <div className="mt-1 text-xs text-slate-500">
-            Train Loss: {ts.initial_train_loss.toFixed(2)} &rarr; {ts.final_train_loss.toFixed(2)}
+            {ts.initial_train_loss != null && ts.final_train_loss != null
+              ? `Train Loss: ${ts.initial_train_loss.toFixed(2)} → ${ts.final_train_loss.toFixed(2)}`
+              : `${model.frames} frames per angle`}
           </div>
         </Card>
 
@@ -125,12 +159,18 @@ export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ me
         </Card>
 
         <Card className="p-4">
-          <div className="text-xs text-slate-400">Lowest Validation Loss</div>
+          <div className="text-xs text-slate-400">
+            {ts.min_valid_loss != null ? 'Lowest Validation Loss' : 'Best Val Action Acc'}
+          </div>
           <div className="mt-1 text-2xl font-bold text-white tabular-nums">
-            {ts.min_valid_loss.toFixed(4)}
+            {ts.min_valid_loss != null
+              ? ts.min_valid_loss.toFixed(4)
+              : formatPercent(ts.best_valid_action_acc, 1)}
           </div>
           <div className="mt-1 text-xs text-slate-500">
-            Achieved at Epoch {ts.min_valid_loss_epoch} &middot; {model.checkpoint_size_mb} MB
+            {ts.min_valid_loss_epoch != null
+              ? `Epoch ${ts.min_valid_loss_epoch} · ${model.checkpoint_size_mb ?? '—'} MB`
+              : `Checkpoint: ${model.checkpoint_size_mb ?? '—'} MB`}
           </div>
         </Card>
       </div>
@@ -138,28 +178,56 @@ export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ me
       {/* Charts Tab */}
       {viewMode === 'charts' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <Card className="p-5">
-            <h3 className="text-sm font-semibold text-white">Training &amp; Validation Loss</h3>
-            <p className="mb-4 text-xs text-slate-400">Loss per epoch from history.csv</p>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={model.history} margin={{ top: 5, right: 10, left: -10, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                  <XAxis dataKey="epoch" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis domain={['auto', 'auto']} tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <Tooltip content={<SimpleTooltip />} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Line type="monotone" dataKey="train_loss" name="Train Loss" stroke="#10B981" strokeWidth={2} />
-                  <Line type="monotone" dataKey="valid_loss" name="Validation Loss" stroke="#38BDF8" strokeWidth={2} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </Card>
+          {hasLoss ? (
+            <Card className="p-5">
+              <h3 className="text-sm font-semibold text-white">Training &amp; Validation Loss</h3>
+              <p className="mb-4 text-xs text-slate-400">Loss per epoch from history.csv</p>
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={model.history} margin={{ top: 5, right: 10, left: -10, bottom: 5 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                    <XAxis dataKey="epoch" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <YAxis domain={['auto', 'auto']} tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <Tooltip content={<SimpleTooltip />} />
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                    <Line type="monotone" dataKey="train_loss" name="Train Loss" stroke="#10B981" strokeWidth={2} />
+                    <Line type="monotone" dataKey="valid_loss" name="Validation Loss" stroke="#38BDF8" strokeWidth={2} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </Card>
+          ) : (
+            <Card className="p-5">
+              <h3 className="text-sm font-semibold text-white">Train vs Validation Action Accuracy</h3>
+              <p className="mb-4 text-xs text-slate-400">Recorded accuracy trajectory per epoch</p>
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={model.history} margin={{ top: 5, right: 10, left: -15, bottom: 5 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                    <XAxis dataKey="epoch" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <YAxis
+                      domain={[0.2, 1]}
+                      tickFormatter={(v) => `${Math.round(v * 100)}%`}
+                      tick={{ fill: '#94a3b8', fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip content={<SimpleTooltip />} />
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                    {hasTrainAcc && (
+                      <Line type="monotone" dataKey="train_action_acc" name="Train Action Acc" stroke="#10B981" strokeWidth={2} />
+                    )}
+                    <Line type="monotone" dataKey="valid_action_acc" name="Val Action Acc" stroke="#38BDF8" strokeWidth={2} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </Card>
+          )}
 
           <Card className="p-5">
-            <h3 className="text-sm font-semibold text-white">Validation Accuracy</h3>
+            <h3 className="text-sm font-semibold text-white">Validation Accuracy &amp; Balanced Score</h3>
             <p className="mb-4 text-xs text-slate-400">
-              Validation action &amp; severity accuracy per epoch (training accuracy is not logged)
+              Validation action accuracy, severity accuracy, and combined score
             </p>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
@@ -167,7 +235,7 @@ export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ me
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
                   <XAxis dataKey="epoch" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
                   <YAxis
-                    domain={[0.3, 0.7]}
+                    domain={[0.15, 0.7]}
                     tickFormatter={(v) => `${Math.round(v * 100)}%`}
                     tick={{ fill: '#94a3b8', fontSize: 11 }}
                     axisLine={false}
@@ -177,6 +245,7 @@ export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ me
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Line type="monotone" dataKey="valid_action_acc" name="Action Accuracy" stroke="#10B981" strokeWidth={2} />
                   <Line type="monotone" dataKey="valid_severity_acc" name="Severity Accuracy" stroke="#FACC15" strokeWidth={2} />
+                  <Line type="monotone" dataKey="valid_score" name="Combined Score" stroke="#A78BFA" strokeWidth={2} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -185,7 +254,7 @@ export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ me
       )}
 
       {/* Class Report Tab */}
-      {viewMode === 'reports' && (
+      {viewMode === 'reports' && hasReport && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {actionReport && (
             <Card className="overflow-hidden p-5">
@@ -259,8 +328,9 @@ export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ me
               <thead>
                 <tr className="border-b border-white/10 text-slate-400">
                   <th className="py-2.5 pr-3">Epoch</th>
-                  <th className="py-2.5 px-3">Train Loss</th>
-                  <th className="py-2.5 px-3">Valid Loss</th>
+                  {hasLoss && <th className="py-2.5 px-3">Train Loss</th>}
+                  {hasLoss && <th className="py-2.5 px-3">Valid Loss</th>}
+                  {hasTrainAcc && <th className="py-2.5 px-3">Train Action Acc</th>}
                   <th className="py-2.5 px-3">Val Action Acc</th>
                   <th className="py-2.5 px-3">Val Severity Acc</th>
                   <th className="py-2.5 pl-3">Combined Score</th>
@@ -270,8 +340,11 @@ export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ me
                 {model.history.map((row) => (
                   <tr key={row.epoch} className={row.epoch === ts.best_epoch ? 'bg-emerald-500/10' : ''}>
                     <td className="py-2 pr-3 font-semibold text-white">{row.epoch}</td>
-                    <td className="py-2 px-3 text-slate-300">{row.train_loss.toFixed(4)}</td>
-                    <td className="py-2 px-3 text-slate-300">{row.valid_loss.toFixed(4)}</td>
+                    {hasLoss && <td className="py-2 px-3 text-slate-300">{row.train_loss?.toFixed(4) ?? '—'}</td>}
+                    {hasLoss && <td className="py-2 px-3 text-slate-300">{row.valid_loss?.toFixed(4) ?? '—'}</td>}
+                    {hasTrainAcc && (
+                      <td className="py-2 px-3 text-slate-300">{formatPercent(row.train_action_acc, 1)}</td>
+                    )}
                     <td className="py-2 px-3 text-slate-300">{formatPercent(row.valid_action_acc, 1)}</td>
                     <td className="py-2 px-3 text-slate-300">{formatPercent(row.valid_severity_acc, 1)}</td>
                     <td className="py-2 pl-3 text-emerald-400">{formatPercent(row.valid_score, 1)}</td>

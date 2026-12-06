@@ -15,19 +15,18 @@ const HistoryDetailModal: React.FC<{
   onClose: () => void;
 }> = ({ entry, onClose }) => {
   const isCompare = entry.mode === 'compare';
-  const compareData = isCompare
-    ? (entry.result as {
-        mvit_v2_s: SinglePredictionResult;
-        uniformerv2_b16: SinglePredictionResult;
-        agreement: { summary: string };
-      })
-    : null;
+  const compareData = isCompare ? (entry.result as any) : null;
+  const compareResults: SinglePredictionResult[] = compareData
+    ? compareData.results
+      ? Object.values(compareData.results)
+      : [compareData.mvit_v2_s, compareData.uniformerv2_b16].filter(Boolean)
+    : [];
   const singleData = !isCompare ? (entry.result as SinglePredictionResult) : null;
 
   const renderBlock = (res: SinglePredictionResult) => (
-    <div className="rounded-xl border border-white/10 bg-[#0B0F14] p-4 space-y-3">
+    <div key={res.model_id} className="rounded-xl border border-white/10 bg-[#0B0F14] p-4 space-y-3">
       <div className="flex items-center justify-between">
-        <Badge variant={res.model_id === 'mvit_v2_s' ? 'green' : 'blue'}>{res.model_name}</Badge>
+        <Badge variant="green">{res.model_name}</Badge>
         <span className="text-xs text-slate-400">{(res.inference_time_ms / 1000).toFixed(2)}s</span>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -60,6 +59,7 @@ const HistoryDetailModal: React.FC<{
             <h3 className="font-semibold text-white">{entry.filename}</h3>
             <p className="text-xs text-slate-400">
               {new Date(entry.created_at).toLocaleString()}
+              {entry.views_used && entry.views_used > 1 ? ` · ${entry.views_used} angles` : ''}
             </p>
           </div>
           <button
@@ -74,9 +74,8 @@ const HistoryDetailModal: React.FC<{
           {singleData && renderBlock(singleData)}
           {compareData && (
             <>
-              <p className="text-xs text-slate-300">{compareData.agreement.summary}</p>
-              {renderBlock(compareData.mvit_v2_s)}
-              {renderBlock(compareData.uniformerv2_b16)}
+              <p className="text-xs text-slate-300">{compareData.agreement?.summary}</p>
+              {compareResults.map((res) => renderBlock(res))}
             </>
           )}
         </div>
@@ -150,7 +149,9 @@ export const PredictionHistoryPage: React.FC<PredictionHistoryPageProps> = ({
           <option value="all">All Models</option>
           <option value="mvit_v2_s">MViT-v2-S</option>
           <option value="uniformerv2_b16">UniFormerV2-B16</option>
-          <option value="compare">Compare Both</option>
+          <option value="vjepa2_base">V-JEPA 2.1 Base</option>
+          <option value="videomae_base">VideoMAE Base</option>
+          <option value="compare">Compare All</option>
         </select>
       </div>
 
@@ -190,16 +191,14 @@ export const PredictionHistoryPage: React.FC<PredictionHistoryPageProps> = ({
                     <td className="py-3 pl-5 pr-3">
                       <div className="font-medium text-white">{item.filename}</div>
                       {item.views_used && item.views_used > 1 && (
-                        <div className="text-xs text-emerald-400">
-                          {item.views_used} angles fused
-                        </div>
+                        <div className="text-xs text-emerald-400">{item.views_used} angles fused</div>
                       )}
                     </td>
                     <td className="py-3 px-3 text-slate-400 whitespace-nowrap">
                       {new Date(item.created_at).toLocaleDateString()}
                     </td>
                     <td className="py-3 px-3">
-                      <Badge variant={item.model_selection === 'mvit_v2_s' ? 'green' : item.model_selection === 'uniformerv2_b16' ? 'blue' : 'yellow'}>
+                      <Badge variant={item.model_selection === 'compare' ? 'yellow' : 'green'}>
                         {item.model_label}
                       </Badge>
                     </td>
