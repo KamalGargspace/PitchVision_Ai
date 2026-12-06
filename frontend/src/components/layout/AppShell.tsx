@@ -134,7 +134,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               {healthLoading
                 ? 'Connecting...'
                 : isOnline
-                ? `${health?.models_loaded ?? 0}/${health?.total_models ?? 4} Models Ready`
+                ? `${health?.models_loaded ?? 0}/${health?.total_models ?? 6} Models Ready`
                 : 'Backend Offline'}
             </span>
           </div>

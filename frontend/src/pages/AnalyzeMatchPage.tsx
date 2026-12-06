@@ -175,6 +175,8 @@ export const AnalyzeMatchPage: React.FC<AnalyzeMatchPageProps> = ({
         { id: 'uniformerv2_b16', name: 'UniFormerV2-B16', architecture: 'UniFormerV2-B/16', frames: 8, loaded: true },
         { id: 'vjepa2_base', name: 'V-JEPA 2.1 Base', architecture: 'V-JEPA 2.1 ViT-B/16', frames: 16, loaded: true },
         { id: 'videomae_base', name: 'VideoMAE Base', architecture: 'VideoMAE-B/16', frames: 16, loaded: true },
+        { id: 'slowfast_r50', name: 'SlowFast-R50', architecture: 'SlowFast ResNet-50', frames: 32, loaded: true },
+        { id: 'tc_clip', name: 'TC-CLIP', architecture: 'TC-CLIP ViT-B/16', frames: 16, loaded: true },
       ];
     }
     return Object.values(modelsRegistry.models);

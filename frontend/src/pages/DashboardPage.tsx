@@ -21,7 +21,7 @@ interface DashboardPageProps {
   onNavigate: (page: PageId) => void;
 }
 
-const MODEL_COLORS = ['#10B981', '#38BDF8', '#F59E0B', '#A78BFA'];
+const MODEL_COLORS = ['#10B981', '#38BDF8', '#F59E0B', '#A78BFA', '#FB7185', '#2DD4BF'];
 
 const SimpleTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload?.length) return null;
@@ -120,8 +120,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       const point: Record<string, any> = { epoch: `E${idx + 1}` };
       modelList.forEach((m) => {
         const row = m.history[idx];
-        if (row?.valid_action_acc !== undefined) {
-          point[m.name] = row.valid_action_acc;
+        const val = row?.valid_action_bal_acc ?? row?.valid_action_acc;
+        if (val !== undefined) {
+          point[m.name] = val;
         }
       });
       return point;
@@ -271,15 +272,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </Card>
 
         <Card className="p-5">
-          <h3 className="text-sm font-semibold text-white">Validation Action Accuracy Over Epochs</h3>
-          <p className="mb-4 text-xs text-slate-400">15-epoch learning trajectories</p>
+          <h3 className="text-sm font-semibold text-white">Validation Action Balanced Acc Over Epochs</h3>
+          <p className="mb-4 text-xs text-slate-400">15-epoch learning trajectories across all {modelList.length} models</p>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={epochHistory} margin={{ top: 5, right: 10, left: -15, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
                 <XAxis dataKey="epoch" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
                 <YAxis
-                  domain={[0.15, 0.7]}
+                  domain={[0.1, 0.5]}
                   tickFormatter={(v) => `${Math.round(v * 100)}%`}
                   tick={{ fill: '#94a3b8', fontSize: 11 }}
                   axisLine={false}

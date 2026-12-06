@@ -17,13 +17,16 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = PROJECT_ROOT / "src"
 EXTERNAL_UNIFORMER_DIR = PROJECT_ROOT / "external_uniformerv2"
 EXTERNAL_VJEPA_DIR = PROJECT_ROOT / "external_vjepa2"
+EXTERNAL_TCCLIP_DIR = PROJECT_ROOT / "external_tc_clip"
 
-for p in (str(SRC_DIR), str(EXTERNAL_UNIFORMER_DIR), str(EXTERNAL_VJEPA_DIR)):
+for p in (str(SRC_DIR), str(EXTERNAL_UNIFORMER_DIR), str(EXTERNAL_VJEPA_DIR), str(EXTERNAL_TCCLIP_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
 from data.dataset import ACTION_CLASSES, SEVERITY_CLASSES, VIDEO_EXTENSIONS  # noqa: E402
 from models.mvit_model import MViTMultiTask  # noqa: E402
+from models.slowfast_model import SlowFastR50MultiTask  # noqa: E402
+from models.tc_clip_model import TCCLIPMultiTask  # noqa: E402
 from models.uniformer_model import UniFormerV2MultiTask  # noqa: E402
 from models.videomae_model import VideoMAEMultiTask  # noqa: E402
 from models.vjepa_model import VJEPA2MultiTask  # noqa: E402
@@ -81,6 +84,32 @@ MODEL_SPECS: Dict[str, Dict[str, Any]] = {
         "std": [0.229, 0.224, 0.225],
         "resize_mode": "center_crop",
         "normalization": "ImageNet mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]",
+    },
+    "slowfast_r50": {
+        "id": "slowfast_r50",
+        "name": "SlowFast-R50",
+        "architecture": "SlowFast ResNet-50 (Dual-Pathway Max Fusion)",
+        "frames": 32,
+        "image_size": 224,
+        "views": 2,
+        "checkpoint_path": PROJECT_ROOT / "outputs" / "slowfast_r50" / "checkpoints" / "best_model.pt",
+        "mean": [0.45, 0.45, 0.45],
+        "std": [0.225, 0.225, 0.225],
+        "resize_mode": "bilinear",
+        "normalization": "mean=[0.45, 0.45, 0.45], std=[0.225, 0.225, 0.225]",
+    },
+    "tc_clip": {
+        "id": "tc_clip",
+        "name": "TC-CLIP",
+        "architecture": "TC-CLIP ViT-B/16 (Temporal Contextualization + Max Fusion)",
+        "frames": 16,
+        "image_size": 224,
+        "views": 2,
+        "checkpoint_path": PROJECT_ROOT / "outputs" / "tc_clip" / "checkpoints" / "best_model.pt",
+        "mean": [0.48145466, 0.4578275, 0.40821073],
+        "std": [0.26862954, 0.26130258, 0.27577711],
+        "resize_mode": "bilinear",
+        "normalization": "CLIP mean=[0.481, 0.458, 0.408], std=[0.269, 0.261, 0.276]",
     },
 }
 
@@ -187,6 +216,10 @@ def inspect_and_preprocess_video(
         left = (new_w - image_size) // 2
         tchw = tchw[:, :, top : top + image_size, left : left + image_size]
         video = tchw.permute(1, 0, 2, 3).contiguous()
+    elif resize_mode == "bilinear":
+        tchw = video.permute(1, 0, 2, 3)
+        tchw = F.interpolate(tchw, size=(image_size, image_size), mode="bilinear", align_corners=False)
+        video = tchw.permute(1, 0, 2, 3).contiguous()
     else:
         video = F.interpolate(
             video.unsqueeze(0),
@@ -286,6 +319,18 @@ class ModelInferenceService:
                 ckpt_epoch = ckpt.get("epoch") if isinstance(ckpt, dict) else None
                 raw_score = ckpt.get("score") if isinstance(ckpt, dict) else None
                 ckpt_score = raw_score / 100.0 if isinstance(raw_score, (int, float)) and raw_score > 1 else raw_score
+                ckpt_best_score = ckpt_score
+
+            elif model_id == "slowfast_r50":
+                model = SlowFastR50MultiTask()
+                ckpt = model.load_checkpoint(str(ckpt_path))
+                ckpt_score = ckpt.get("score") if isinstance(ckpt, dict) else None
+                ckpt_best_score = ckpt_score
+
+            elif model_id == "tc_clip":
+                model = TCCLIPMultiTask()
+                ckpt = model.load_checkpoint(str(ckpt_path))
+                ckpt_score = ckpt.get("score") if isinstance(ckpt, dict) else None
                 ckpt_best_score = ckpt_score
 
             else:

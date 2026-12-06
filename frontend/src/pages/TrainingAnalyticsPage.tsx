@@ -67,6 +67,7 @@ export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ me
   const severityReport = model.classification_report.severity;
   const hasLoss = model.history.some((h) => h.train_loss !== undefined || h.valid_loss !== undefined);
   const hasTrainAcc = model.history.some((h) => h.train_action_acc !== undefined);
+  const hasValAcc = model.history.some((h) => h.valid_action_acc !== undefined);
   const hasReport = Boolean(actionReport || severityReport);
 
   return (
@@ -225,9 +226,13 @@ export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ me
           )}
 
           <Card className="p-5">
-            <h3 className="text-sm font-semibold text-white">Validation Accuracy &amp; Balanced Score</h3>
+            <h3 className="text-sm font-semibold text-white">
+              {hasValAcc ? 'Validation Accuracy & Balanced Score' : 'Validation Balanced Accuracy & Score'}
+            </h3>
             <p className="mb-4 text-xs text-slate-400">
-              Validation action accuracy, severity accuracy, and combined score
+              {hasValAcc
+                ? 'Validation action accuracy, severity accuracy, and combined score'
+                : 'Validation action balanced accuracy, severity balanced accuracy, and combined score'}
             </p>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
@@ -235,7 +240,7 @@ export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ me
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
                   <XAxis dataKey="epoch" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
                   <YAxis
-                    domain={[0.15, 0.7]}
+                    domain={[0.1, 0.7]}
                     tickFormatter={(v) => `${Math.round(v * 100)}%`}
                     tick={{ fill: '#94a3b8', fontSize: 11 }}
                     axisLine={false}
@@ -243,8 +248,17 @@ export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ me
                   />
                   <Tooltip content={<SimpleTooltip />} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Line type="monotone" dataKey="valid_action_acc" name="Action Accuracy" stroke="#10B981" strokeWidth={2} />
-                  <Line type="monotone" dataKey="valid_severity_acc" name="Severity Accuracy" stroke="#FACC15" strokeWidth={2} />
+                  {hasValAcc ? (
+                    <>
+                      <Line type="monotone" dataKey="valid_action_acc" name="Action Accuracy" stroke="#10B981" strokeWidth={2} />
+                      <Line type="monotone" dataKey="valid_severity_acc" name="Severity Accuracy" stroke="#FACC15" strokeWidth={2} />
+                    </>
+                  ) : (
+                    <>
+                      <Line type="monotone" dataKey="valid_action_bal_acc" name="Action Bal Acc" stroke="#10B981" strokeWidth={2} />
+                      <Line type="monotone" dataKey="valid_severity_bal_acc" name="Severity Bal Acc" stroke="#FACC15" strokeWidth={2} />
+                    </>
+                  )}
                   <Line type="monotone" dataKey="valid_score" name="Combined Score" stroke="#A78BFA" strokeWidth={2} />
                 </LineChart>
               </ResponsiveContainer>
@@ -331,8 +345,8 @@ export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ me
                   {hasLoss && <th className="py-2.5 px-3">Train Loss</th>}
                   {hasLoss && <th className="py-2.5 px-3">Valid Loss</th>}
                   {hasTrainAcc && <th className="py-2.5 px-3">Train Action Acc</th>}
-                  <th className="py-2.5 px-3">Val Action Acc</th>
-                  <th className="py-2.5 px-3">Val Severity Acc</th>
+                  <th className="py-2.5 px-3">{hasValAcc ? 'Val Action Acc' : 'Val Action Bal Acc'}</th>
+                  <th className="py-2.5 px-3">{hasValAcc ? 'Val Severity Acc' : 'Val Severity Bal Acc'}</th>
                   <th className="py-2.5 pl-3">Combined Score</th>
                 </tr>
               </thead>
@@ -345,8 +359,12 @@ export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ me
                     {hasTrainAcc && (
                       <td className="py-2 px-3 text-slate-300">{formatPercent(row.train_action_acc, 1)}</td>
                     )}
-                    <td className="py-2 px-3 text-slate-300">{formatPercent(row.valid_action_acc, 1)}</td>
-                    <td className="py-2 px-3 text-slate-300">{formatPercent(row.valid_severity_acc, 1)}</td>
+                    <td className="py-2 px-3 text-slate-300">
+                      {formatPercent(hasValAcc ? row.valid_action_acc : row.valid_action_bal_acc, 1)}
+                    </td>
+                    <td className="py-2 px-3 text-slate-300">
+                      {formatPercent(hasValAcc ? row.valid_severity_acc : row.valid_severity_bal_acc, 1)}
+                    </td>
                     <td className="py-2 pl-3 text-emerald-400">{formatPercent(row.valid_score, 1)}</td>
                   </tr>
                 ))}

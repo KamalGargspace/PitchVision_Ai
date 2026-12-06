@@ -151,6 +151,8 @@ export const PredictionHistoryPage: React.FC<PredictionHistoryPageProps> = ({
           <option value="uniformerv2_b16">UniFormerV2-B16</option>
           <option value="vjepa2_base">V-JEPA 2.1 Base</option>
           <option value="videomae_base">VideoMAE Base</option>
+          <option value="slowfast_r50">SlowFast-R50</option>
+          <option value="tc_clip">TC-CLIP</option>
           <option value="compare">Compare All</option>
         </select>
       </div>

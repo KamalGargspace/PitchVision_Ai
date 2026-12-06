@@ -1,0 +1,8 @@
+{
+  "action_accuracy": 0.44129554655870445,
+  "action_balanced_accuracy": 0.25830144377937625,
+  "action_f1_macro": 0.25470076358340565,
+  "severity_accuracy": 0.5425101214574899,
+  "severity_balanced_accuracy": 0.37056489262371617,
+  "severity_f1_macro": 0.34840585069230456
+}

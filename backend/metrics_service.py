@@ -40,6 +40,20 @@ MODEL_CATALOG = [
         "architecture": "VideoMAE-B/16 (VARS Attention Fusion)",
         "frames": 16,
     },
+    {
+        "id": "slowfast_r50",
+        "folder": "slowfast_r50",
+        "name": "SlowFast-R50",
+        "architecture": "SlowFast ResNet-50 (Dual-Pathway Max Fusion)",
+        "frames": 32,
+    },
+    {
+        "id": "tc_clip",
+        "folder": "tc_clip",
+        "name": "TC-CLIP",
+        "architecture": "TC-CLIP ViT-B/16 (Temporal Contextualization + Max Fusion)",
+        "frames": 16,
+    },
 ]
 
 
@@ -153,19 +167,19 @@ def _summarize_history(history: List[Dict[str, Any]]) -> Dict[str, Any]:
     train_losses = [r for r in history if "train_loss" in r]
     best_by_loss = min(valid_losses, key=lambda r: r["valid_loss"]) if valid_losses else None
 
-    best_action = max(history, key=lambda r: r.get("valid_action_acc", 0.0))
-    best_severity = max(history, key=lambda r: r.get("valid_severity_acc", 0.0))
+    best_action_vals = [r["valid_action_acc"] for r in history if "valid_action_acc" in r]
+    best_severity_vals = [r["valid_severity_acc"] for r in history if "valid_severity_acc" in r]
 
     return {
         "total_epochs": len(history),
         "best_epoch": best_by_score["epoch"],
         "best_valid_score": best_by_score.get("valid_score"),
-        "best_valid_action_acc": best_action.get("valid_action_acc"),
+        "best_valid_action_acc": max(best_action_vals) if best_action_vals else None,
         "best_valid_action_bal_acc": max(
             (r["valid_action_bal_acc"] for r in history if "valid_action_bal_acc" in r),
             default=None,
         ),
-        "best_valid_severity_acc": best_severity.get("valid_severity_acc"),
+        "best_valid_severity_acc": max(best_severity_vals) if best_severity_vals else None,
         "best_valid_severity_bal_acc": max(
             (r["valid_severity_bal_acc"] for r in history if "valid_severity_bal_acc" in r),
             default=None,

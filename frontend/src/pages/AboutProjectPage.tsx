@@ -28,7 +28,7 @@ export const AboutProjectPage: React.FC<AboutProjectPageProps> = ({ metrics, onN
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-slate-300">
           PITCHVISION AI is a Video Assistant Referee (VAR) decision-support prototype trained on
-          the SoccerNet-MVFoul dataset. It connects {modelList.length || 4} multi-view deep learning
+          the SoccerNet-MVFoul dataset. It connects {modelList.length || 6} multi-view deep learning
           video architectures to classify both foul type (8 classes) and referee card severity (4
           classes) from multi-angle match video clips.
         </p>
