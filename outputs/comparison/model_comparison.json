@@ -1,0 +1,22 @@
+[
+    {
+        "Model":"MViT-v2-S (16f)",
+        "Action_Acc":0.5019920319,
+        "Action_Bal_Acc":0.2859762719,
+        "Action_Macro_F1":0.2842890443,
+        "Severity_Acc":0.5418326693,
+        "Severity_Bal_Acc":0.3015873016,
+        "Severity_Macro_F1":0.304276186,
+        "Combined_Bal_Acc":0.2937817867
+    },
+    {
+        "Model":"UniFormerV2-B\/16 (8f)",
+        "Action_Acc":0.4262948207,
+        "Action_Bal_Acc":0.125,
+        "Action_Macro_F1":0.0747206704,
+        "Severity_Acc":0.609561753,
+        "Severity_Bal_Acc":0.25,
+        "Severity_Macro_F1":0.1893564356,
+        "Combined_Bal_Acc":0.1875
+    }
+]

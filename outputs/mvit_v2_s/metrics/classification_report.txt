@@ -1,0 +1,29 @@
+================ MViT-v2-S ================
+--- ACTION CLASSIFICATION ---
+                   precision    recall  f1-score   support
+
+         Tackling       0.46      0.60      0.52        43
+Standing tackling       0.57      0.72      0.64       107
+         High leg       0.50      0.17      0.25         6
+          Holding       0.25      0.11      0.15        28
+          Pushing       0.00      0.00      0.00         5
+         Elbowing       0.31      0.36      0.33        11
+        Challenge       0.47      0.33      0.38        46
+             Dive       0.00      0.00      0.00         5
+
+         accuracy                           0.50       251
+        macro avg       0.32      0.29      0.28       251
+     weighted avg       0.46      0.50      0.47       251
+
+--- SEVERITY CLASSIFICATION ---
+                       precision    recall  f1-score   support
+
+           No offence       0.67      0.10      0.17        21
+    Offence + No card       0.65      0.67      0.66       153
+Offence + Yellow card       0.35      0.44      0.39        72
+   Offence + Red card       0.00      0.00      0.00         5
+
+             accuracy                           0.54       251
+            macro avg       0.42      0.30      0.30       251
+         weighted avg       0.55      0.54      0.53       251
+

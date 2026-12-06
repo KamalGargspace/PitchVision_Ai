@@ -1,0 +1,36 @@
+# Python virtual environments & caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Node / Frontend build artifacts
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Runtime local data
+backend/data/
+
+# Large model weights & pretrained binaries (exceed GitHub 100 MB limit)
+*.pt
+*.pth
+*.pyth
+*.ckpt
+*.safetensors
+*.bin
+*.onnx
+outputs/*/logs/
+
+# Keep checkpoint directory structure
+!outputs/*/checkpoints/.gitkeep

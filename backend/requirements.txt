@@ -1,0 +1,11 @@
+torch>=2.1.0
+torchvision>=0.16.0
+av>=11.0.0
+numpy>=1.24.0
+pandas>=2.0.0
+timm>=0.9.12
+simplejson>=3.19.0
+iopath>=0.1.10
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9

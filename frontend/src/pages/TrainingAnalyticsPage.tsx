@@ -1,0 +1,287 @@
+import React, { useState } from 'react';
+import {
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import type { MetricsPayload, ModelId } from '@/types/api';
+import { Badge, Card, Skeleton, cn, formatPercent } from '@/components/ui/Primitives';
+
+interface TrainingAnalyticsPageProps {
+  metrics: MetricsPayload | null;
+  loading: boolean;
+}
+
+const SimpleTooltip = ({ active, payload, label }: any) => {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="rounded-lg border border-white/15 bg-[#121821] px-3 py-2 text-xs shadow-lg">
+      <div className="mb-1 font-medium text-white">Epoch {label}</div>
+      {payload.map((entry: any) => (
+        <div key={entry.name} className="flex items-center justify-between gap-4 py-0.5 text-slate-300">
+          <span>{entry.name}</span>
+          <span className="font-mono font-medium text-white">
+            {typeof entry.value === 'number'
+              ? String(entry.name).toLowerCase().includes('loss')
+                ? entry.value.toFixed(4)
+                : `${(entry.value * 100).toFixed(1)}%`
+              : entry.value}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+export const TrainingAnalyticsPage: React.FC<TrainingAnalyticsPageProps> = ({ metrics, loading }) => {
+  const [activeModel, setActiveModel] = useState<ModelId>('mvit_v2_s');
+  const [viewMode, setViewMode] = useState<'charts' | 'reports' | 'table'>('charts');
+
+  if (loading || !metrics) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-14" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
+        </div>
+        <Skeleton className="h-72" />
+      </div>
+    );
+  }
+
+  const model = metrics.models[activeModel];
+  const ts = model.training_summary;
+  const actionReport = model.classification_report.action;
+  const severityReport = model.classification_report.severity;
+
+  return (
+    <div className="space-y-6">
+      {/* Model Selector + View Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-1 rounded-xl border border-white/10 bg-[#121821] p-1">
+          {(['mvit_v2_s', 'uniformerv2_b16'] as ModelId[]).map((id) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveModel(id)}
+              className={cn(
+                'rounded-lg px-4 py-2 text-xs sm:text-sm font-medium transition-colors',
+                activeModel === id
+                  ? 'bg-emerald-500 text-slate-950 font-semibold'
+                  : 'text-slate-400 hover:text-white'
+              )}
+            >
+              {metrics.models[id].name}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex gap-1 rounded-xl border border-white/10 bg-[#121821] p-1 text-xs">
+          {[
+            { id: 'charts' as const, label: 'Charts' },
+            { id: 'reports' as const, label: 'Class Report' },
+            { id: 'table' as const, label: 'Epoch History' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setViewMode(tab.id)}
+              className={cn(
+                'rounded-lg px-3 py-1.5 font-medium transition-colors',
+                viewMode === tab.id ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* 3 Simple Summary Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Card className="p-4">
+          <div className="text-xs text-slate-400">Total Epochs</div>
+          <div className="mt-1 text-2xl font-bold text-white tabular-nums">{ts.total_epochs}</div>
+          <div className="mt-1 text-xs text-slate-500">
+            Train Loss: {ts.initial_train_loss.toFixed(2)} &rarr; {ts.final_train_loss.toFixed(2)}
+          </div>
+        </Card>
+
+        <Card className="p-4">
+          <div className="text-xs text-slate-400">Best Checkpoint</div>
+          <div className="mt-1 text-2xl font-bold text-emerald-400 tabular-nums">
+            Epoch {model.runtime?.checkpoint_epoch ?? ts.best_epoch}
+          </div>
+          <div className="mt-1 text-xs text-slate-500">
+            Combined Val Score: {formatPercent(ts.best_valid_score, 1)}
+          </div>
+        </Card>
+
+        <Card className="p-4">
+          <div className="text-xs text-slate-400">Lowest Validation Loss</div>
+          <div className="mt-1 text-2xl font-bold text-white tabular-nums">
+            {ts.min_valid_loss.toFixed(4)}
+          </div>
+          <div className="mt-1 text-xs text-slate-500">
+            Achieved at Epoch {ts.min_valid_loss_epoch} &middot; {model.checkpoint_size_mb} MB
+          </div>
+        </Card>
+      </div>
+
+      {/* Charts Tab */}
+      {viewMode === 'charts' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <Card className="p-5">
+            <h3 className="text-sm font-semibold text-white">Training &amp; Validation Loss</h3>
+            <p className="mb-4 text-xs text-slate-400">Loss per epoch from history.csv</p>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={model.history} margin={{ top: 5, right: 10, left: -10, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                  <XAxis dataKey="epoch" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis domain={['auto', 'auto']} tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <Tooltip content={<SimpleTooltip />} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Line type="monotone" dataKey="train_loss" name="Train Loss" stroke="#10B981" strokeWidth={2} />
+                  <Line type="monotone" dataKey="valid_loss" name="Validation Loss" stroke="#38BDF8" strokeWidth={2} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
+
+          <Card className="p-5">
+            <h3 className="text-sm font-semibold text-white">Validation Accuracy</h3>
+            <p className="mb-4 text-xs text-slate-400">
+              Validation action &amp; severity accuracy per epoch (training accuracy is not logged)
+            </p>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={model.history} margin={{ top: 5, right: 10, left: -15, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                  <XAxis dataKey="epoch" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis
+                    domain={[0.3, 0.7]}
+                    tickFormatter={(v) => `${Math.round(v * 100)}%`}
+                    tick={{ fill: '#94a3b8', fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip content={<SimpleTooltip />} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Line type="monotone" dataKey="valid_action_acc" name="Action Accuracy" stroke="#10B981" strokeWidth={2} />
+                  <Line type="monotone" dataKey="valid_severity_acc" name="Severity Accuracy" stroke="#FACC15" strokeWidth={2} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Class Report Tab */}
+      {viewMode === 'reports' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {actionReport && (
+            <Card className="overflow-hidden p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-white">Action Classes (Test)</h3>
+                <Badge variant="green">Acc: {formatPercent(actionReport.accuracy, 0)}</Badge>
+              </div>
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-white/10 text-slate-400">
+                    <th className="py-2 pr-3">Class</th>
+                    <th className="py-2 px-3">Precision</th>
+                    <th className="py-2 px-3">Recall</th>
+                    <th className="py-2 px-3">F1</th>
+                    <th className="py-2 pl-3 text-right">Support</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {actionReport.classes.map((c) => (
+                    <tr key={c.label}>
+                      <td className="py-2 pr-3 text-slate-200">{c.label}</td>
+                      <td className="py-2 px-3 font-mono text-slate-300">{c.precision.toFixed(2)}</td>
+                      <td className="py-2 px-3 font-mono text-slate-300">{c.recall.toFixed(2)}</td>
+                      <td className="py-2 px-3 font-mono text-slate-300">{c.f1_score.toFixed(2)}</td>
+                      <td className="py-2 pl-3 text-right font-mono text-slate-400">{c.support}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+
+          {severityReport && (
+            <Card className="overflow-hidden p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-white">Severity Classes (Test)</h3>
+                <Badge variant="blue">Acc: {formatPercent(severityReport.accuracy, 0)}</Badge>
+              </div>
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-white/10 text-slate-400">
+                    <th className="py-2 pr-3">Class</th>
+                    <th className="py-2 px-3">Precision</th>
+                    <th className="py-2 px-3">Recall</th>
+                    <th className="py-2 px-3">F1</th>
+                    <th className="py-2 pl-3 text-right">Support</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {severityReport.classes.map((c) => (
+                    <tr key={c.label}>
+                      <td className="py-2 pr-3 text-slate-200">{c.label}</td>
+                      <td className="py-2 px-3 font-mono text-slate-300">{c.precision.toFixed(2)}</td>
+                      <td className="py-2 px-3 font-mono text-slate-300">{c.recall.toFixed(2)}</td>
+                      <td className="py-2 px-3 font-mono text-slate-300">{c.f1_score.toFixed(2)}</td>
+                      <td className="py-2 pl-3 text-right font-mono text-slate-400">{c.support}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {/* Epoch Table Tab */}
+      {viewMode === 'table' && (
+        <Card className="overflow-hidden p-5">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-white/10 text-slate-400">
+                  <th className="py-2.5 pr-3">Epoch</th>
+                  <th className="py-2.5 px-3">Train Loss</th>
+                  <th className="py-2.5 px-3">Valid Loss</th>
+                  <th className="py-2.5 px-3">Val Action Acc</th>
+                  <th className="py-2.5 px-3">Val Severity Acc</th>
+                  <th className="py-2.5 pl-3">Combined Score</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5 font-mono tabular-nums">
+                {model.history.map((row) => (
+                  <tr key={row.epoch} className={row.epoch === ts.best_epoch ? 'bg-emerald-500/10' : ''}>
+                    <td className="py-2 pr-3 font-semibold text-white">{row.epoch}</td>
+                    <td className="py-2 px-3 text-slate-300">{row.train_loss.toFixed(4)}</td>
+                    <td className="py-2 px-3 text-slate-300">{row.valid_loss.toFixed(4)}</td>
+                    <td className="py-2 px-3 text-slate-300">{formatPercent(row.valid_action_acc, 1)}</td>
+                    <td className="py-2 px-3 text-slate-300">{formatPercent(row.valid_severity_acc, 1)}</td>
+                    <td className="py-2 pl-3 text-emerald-400">{formatPercent(row.valid_score, 1)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+};
