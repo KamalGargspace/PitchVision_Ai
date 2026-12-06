@@ -54,6 +54,20 @@ MODEL_CATALOG = [
         "architecture": "TC-CLIP ViT-B/16 (Temporal Contextualization + Max Fusion)",
         "frames": 16,
     },
+    {
+        "id": "r3d_18",
+        "folder": "r3d_18",
+        "name": "R3D-18",
+        "architecture": "3D ResNet-18 (Spatiotemporal Conv + Max Fusion · Stats Only)",
+        "frames": 16,
+    },
+    {
+        "id": "r2plus1d_18",
+        "folder": "r2plus1d_18",
+        "name": "R(2+1)D-18",
+        "architecture": "Factorized (2+1)D ResNet-18 (Max Fusion · Stats Only)",
+        "frames": 16,
+    },
 ]
 
 

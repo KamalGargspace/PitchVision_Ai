@@ -3,5 +3,7 @@
     "action_balanced_accuracy": 0.3040511384627267,
     "severity_accuracy": 0.5378486055776892,
     "severity_balanced_accuracy": 0.28791213937804416,
-    "combined_balanced_accuracy": 0.2959816389203854
+    "combined_balanced_accuracy": 0.2959816389203854,
+    "action_f1_macro": 0.3144473581973582,
+    "severity_f1_macro": 0.266504329004329
 }

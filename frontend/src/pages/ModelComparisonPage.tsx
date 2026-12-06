@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { CheckCircle2, Trophy } from 'lucide-react';
 import {
   Bar,
@@ -20,7 +20,16 @@ interface ModelComparisonPageProps {
   loading: boolean;
 }
 
-const MODEL_COLORS = ['#10B981', '#38BDF8', '#F59E0B', '#A78BFA', '#FB7185', '#2DD4BF'];
+const MODEL_COLORS = [
+  '#10B981',
+  '#38BDF8',
+  '#F59E0B',
+  '#A78BFA',
+  '#FB7185',
+  '#2DD4BF',
+  '#F97316',
+  '#94A3B8',
+];
 
 const SimpleTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload?.length) return null;
@@ -44,8 +53,6 @@ const SimpleTooltip = ({ active, payload, label }: any) => {
 };
 
 export const ModelComparisonPage: React.FC<ModelComparisonPageProps> = ({ metrics, loading }) => {
-  const [cmTab, setCmTab] = useState<'action' | 'severity'>('action');
-
   const modelList = useMemo(() => {
     if (!metrics) return [];
     return metrics.model_order.map((id) => metrics.models[id]).filter(Boolean);
@@ -234,67 +241,6 @@ export const ModelComparisonPage: React.FC<ModelComparisonPageProps> = ({ metric
           </table>
         </div>
       </Card>
-
-      {/* Confusion Matrices (when available) */}
-      {(metrics.comparison_graphs.cm_mvit_action || metrics.comparison_graphs.cm_uniformer_action) && (
-        <Card className="p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-semibold text-white">Confusion Matrices (Test Split)</h3>
-              <p className="text-xs text-slate-400">Available normalized per-class confusion matrices</p>
-            </div>
-            <div className="flex gap-1 rounded-lg bg-[#0B0F14] p-1 text-xs">
-              <button
-                type="button"
-                onClick={() => setCmTab('action')}
-                className={cn(
-                  'rounded-md px-3 py-1.5 font-medium',
-                  cmTab === 'action' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
-                )}
-              >
-                Action (8)
-              </button>
-              <button
-                type="button"
-                onClick={() => setCmTab('severity')}
-                className={cn(
-                  'rounded-md px-3 py-1.5 font-medium',
-                  cmTab === 'severity' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
-                )}
-              >
-                Severity (4)
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <div>
-              <div className="mb-2 text-xs font-medium text-emerald-400">MViT-v2-S</div>
-              <img
-                src={
-                  cmTab === 'action'
-                    ? metrics.comparison_graphs.cm_mvit_action ?? ''
-                    : metrics.comparison_graphs.cm_mvit_severity ?? ''
-                }
-                alt={`MViT-v2-S ${cmTab} confusion matrix`}
-                className="w-full rounded-lg bg-white object-contain"
-              />
-            </div>
-            <div>
-              <div className="mb-2 text-xs font-medium text-sky-400">UniFormerV2-B16</div>
-              <img
-                src={
-                  cmTab === 'action'
-                    ? metrics.comparison_graphs.cm_uniformer_action ?? ''
-                    : metrics.comparison_graphs.cm_uniformer_severity ?? ''
-                }
-                alt={`UniFormerV2-B16 ${cmTab} confusion matrix`}
-                className="w-full rounded-lg bg-white object-contain"
-              />
-            </div>
-          </div>
-        </Card>
-      )}
     </div>
   );
 };

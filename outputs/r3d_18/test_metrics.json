@@ -1,0 +1,9 @@
+{
+    "best_checkpoint_epoch": 6,
+    "action_accuracy": 0.4008,
+    "action_balanced_accuracy": 0.2755,
+    "action_f1_macro": 0.2400,
+    "severity_accuracy": 0.4777,
+    "severity_balanced_accuracy": 0.3299,
+    "severity_f1_macro": 0.3018
+}

@@ -19,6 +19,8 @@ const STEPS = [
 
 export const AboutProjectPage: React.FC<AboutProjectPageProps> = ({ metrics, onNavigate }) => {
   const modelList = metrics ? metrics.model_order.map((id) => metrics.models[id]).filter(Boolean) : [];
+  const runnableCount =
+    modelList.filter((m) => m.checkpoint_exists || m.runtime?.loaded).length || 6;
 
   return (
     <div className="space-y-6">
@@ -28,9 +30,9 @@ export const AboutProjectPage: React.FC<AboutProjectPageProps> = ({ metrics, onN
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-slate-300">
           PITCHVISION AI is a Video Assistant Referee (VAR) decision-support prototype trained on
-          the SoccerNet-MVFoul dataset. It connects {modelList.length || 6} multi-view deep learning
-          video architectures to classify both foul type (8 classes) and referee card severity (4
-          classes) from multi-angle match video clips.
+          the SoccerNet-MVFoul dataset. It benchmarks {modelList.length || 8} multi-view deep
+          learning video architectures to classify both foul type (8 classes) and referee card
+          severity (4 classes) from multi-angle match video clips.
         </p>
 
         <div className="mt-4 flex items-start gap-2.5 rounded-lg bg-amber-500/10 p-3.5 text-xs text-amber-200">
@@ -109,7 +111,7 @@ export const AboutProjectPage: React.FC<AboutProjectPageProps> = ({ metrics, onN
         <div>
           <h3 className="text-sm font-semibold text-white">Try Live Multi-View Foul Detection</h3>
           <p className="text-xs text-slate-400">
-            Upload 2–3 camera angle clips to run any of the {modelList.length} trained models.
+            Upload 2–3 camera angle clips to run any of the {runnableCount} live inference models.
           </p>
         </div>
         <Button size="sm" onClick={() => onNavigate('analyze')}>

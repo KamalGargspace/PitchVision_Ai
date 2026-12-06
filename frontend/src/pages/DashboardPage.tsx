@@ -21,7 +21,16 @@ interface DashboardPageProps {
   onNavigate: (page: PageId) => void;
 }
 
-const MODEL_COLORS = ['#10B981', '#38BDF8', '#F59E0B', '#A78BFA', '#FB7185', '#2DD4BF'];
+const MODEL_COLORS = [
+  '#10B981',
+  '#38BDF8',
+  '#F59E0B',
+  '#A78BFA',
+  '#FB7185',
+  '#2DD4BF',
+  '#F97316',
+  '#94A3B8',
+];
 
 const SimpleTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload?.length) return null;
@@ -56,7 +65,9 @@ const SimpleModelCard: React.FC<{
           <h3 className="text-base font-semibold text-white">{model.name}</h3>
           <p className="mt-0.5 text-xs text-slate-400">{model.architecture}</p>
         </div>
-        <Badge variant={variant}>{model.runtime?.loaded ? 'Ready' : 'Trained'}</Badge>
+        <Badge variant={variant}>
+          {model.runtime?.loaded ? 'Ready' : model.checkpoint_exists ? 'Trained' : 'Stats Only'}
+        </Badge>
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/10 pt-4 text-sm">
